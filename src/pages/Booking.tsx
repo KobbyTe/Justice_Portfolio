@@ -73,7 +73,7 @@ const Booking = () => {
         sendNotification(
           'New Booking',
           `${formData.name.trim()} booked an appointment on ${format(parseISO(selectedSlot.slot_date), 'MMM d, yyyy')}`,
-          '/admin'
+          '/kyema'
         );
       });
 

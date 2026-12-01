@@ -45,7 +45,7 @@ export const usePageTracking = () => {
     const path = location.pathname;
 
     // Skip admin pages and debounce same path
-    if (path.startsWith('/admin') || lastTracked.current === path) return;
+    if (path.startsWith('/kyema') || lastTracked.current === path) return;
     lastTracked.current = path;
 
     const trackView = async () => {

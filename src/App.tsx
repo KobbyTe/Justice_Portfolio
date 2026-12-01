@@ -82,7 +82,7 @@ const AnimatedRoutes = () => {
           <Route path="/booking" element={<PageTransition><Booking /></PageTransition>} />
           <Route path="/recommend/:token" element={<PageTransition><SubmitRecommendation /></PageTransition>} />
           <Route path="/reset-password" element={<PageTransition><ResetPassword /></PageTransition>} />
-          <Route path="/admin" element={<PageTransition><Admin /></PageTransition>} />
+          <Route path="/kyema" element={<PageTransition><Admin /></PageTransition>} />
           <Route path="*" element={<PageTransition><NotFound /></PageTransition>} />
         </Routes>
       </Suspense>

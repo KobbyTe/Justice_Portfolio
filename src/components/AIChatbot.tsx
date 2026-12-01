@@ -103,7 +103,7 @@ const AIChatbot = () => {
     }
   }, [messages, isLoading]);
 
-  if (location.pathname === '/admin') return null;
+  if (location.pathname === '/kyema') return null;
 
 
   return (

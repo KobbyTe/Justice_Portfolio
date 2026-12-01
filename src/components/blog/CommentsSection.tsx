@@ -111,7 +111,7 @@ export const CommentsSection = ({ postId }: CommentsSectionProps) => {
       if (error) throw error;
 
       import('@/utils/notifications').then(({ sendNotification }) => {
-        sendNotification('New Blog Comment', `${data.name} commented on a blog post`, '/admin');
+        sendNotification('New Blog Comment', `${data.name} commented on a blog post`, '/kyema');
       });
 
       toast({

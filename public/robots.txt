@@ -36,7 +36,7 @@ Allow: /
 
 User-agent: *
 Allow: /
-Disallow: /admin
+Disallow: /kyema
 Disallow: /auth
 Disallow: /reset-password
 Disallow: /recommend/
