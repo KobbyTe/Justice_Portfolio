@@ -1,3 +1,4 @@
+import { CERTIFICATE_CATEGORIES, normalizeCertificateCategory } from '@/lib/certificateCategories';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -35,7 +36,7 @@ const BUCKET = 'portfolio-assets';
 const PUBLIC_MARKER = `/storage/v1/object/public/${BUCKET}/`;
 const MAX_FILE_MB = 20;
 const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
-const CATEGORIES = ['Robotics', 'STEM', 'Space / STEM', 'AI', 'Leadership', 'Other'];
+const CATEGORIES: readonly string[] = CERTIFICATE_CATEGORIES;
 const ALLOWED_EXT = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'heic', 'heif'];
 const ALLOWED_MIME = ['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'];
 
@@ -278,7 +279,7 @@ const CertificatesManagement = () => {
       title: cert.title,
       issuer: cert.issuer || '',
       description: cert.description || '',
-      category: CATEGORIES.includes(cert.category) ? cert.category : 'Other',
+      category: normalizeCertificateCategory(cert.category),
       credential_url: cert.credential_url || '',
       issued_on: cert.issued_on || '',
     });
@@ -512,7 +513,7 @@ const CertificatesManagement = () => {
                 <div className="min-w-0">
                   <p className="font-medium truncate">{cert.title}</p>
                   <p className="text-sm text-muted-foreground truncate">
-                    {[cert.category, cert.issuer].filter(Boolean).join(' • ')}
+                    {[normalizeCertificateCategory(cert.category), cert.issuer].filter(Boolean).join(' • ')}
                   </p>
                 </div>
               </div>

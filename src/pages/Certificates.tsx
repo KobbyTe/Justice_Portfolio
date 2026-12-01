@@ -5,6 +5,7 @@ import SEO from '@/components/SEO';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import { supabase } from '@/integrations/supabase/client';
+import { CERTIFICATE_CATEGORIES, normalizeCertificateCategory } from '@/lib/certificateCategories';
 
 interface Certificate {
   id: string;
@@ -38,15 +39,15 @@ const Certificates = () => {
         .eq('is_active', true)
         .order('sort_order', { ascending: true })
         .order('issued_on', { ascending: false });
-      setCertificates((data as Certificate[]) || []);
+      setCertificates(((data as Certificate[]) || []).map((c) => ({ ...c, category: normalizeCertificateCategory(c.category) })));
       setLoading(false);
     };
     load();
   }, []);
 
   const categories = useMemo(() => {
-    const unique = Array.from(new Set(certificates.map((c) => c.category).filter(Boolean)));
-    return ['All', ...unique];
+    const used = new Set(certificates.map((c) => c.category));
+    return ['All', ...CERTIFICATE_CATEGORIES.filter((c) => used.has(c))];
   }, [certificates]);
 
   const filtered =
