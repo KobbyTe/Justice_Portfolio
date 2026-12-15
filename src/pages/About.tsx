@@ -6,7 +6,9 @@ import portrait from '@/assets/portrait.jpg';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { motion, useInView } from 'framer-motion';
-import { MapPin, Mail, GraduationCap, Cpu, Sprout, Lightbulb } from 'lucide-react';
+import { MapPin, Mail, GraduationCap, Cpu, Sprout, Lightbulb, Sparkles, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BRAND } from '@/data/services';
 
 const defaultSkills = [
   { skill: 'Robotics & Arduino', percentage: 88 },
@@ -49,10 +51,10 @@ const milestones = [
 ];
 
 const bioHighlights = [
-  { icon: Cpu, label: 'Robotics Instructor', color: 'text-primary' },
-  { icon: Sprout, label: 'AgriTech Enthusiast', color: 'text-primary' },
+  { icon: Lightbulb, label: 'Creative Innovator', color: 'text-primary' },
+  { icon: Cpu, label: 'Robotics & IoT Engineer', color: 'text-primary' },
+  { icon: Sparkles, label: 'AI Trainer', color: 'text-primary' },
   { icon: GraduationCap, label: 'STEM Educator', color: 'text-primary' },
-  { icon: Lightbulb, label: 'Autodidact Engineer', color: 'text-primary' },
 ];
 
 const FadeInSection = ({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) => {
@@ -177,9 +179,8 @@ const About = () => {
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-heading font-bold tracking-tight text-foreground">
                   Justice Ansah
                 </h1>
-                <p className="text-lg sm:text-xl text-muted-foreground mt-2 font-medium">
-                  Autodidact Engineer · Robotics Instructor · Innovator
-                </p>
+                <p className="text-lg sm:text-xl text-muted-foreground mt-2 font-medium">{BRAND.title}</p>
+                <p className="text-primary font-medium mt-2">{BRAND.tagline}</p>
               </div>
 
               {/* Quick info chips */}
@@ -191,6 +192,13 @@ const About = () => {
                   <Mail className="w-3 h-3" /> justiceansah@gmail.com
                 </a>
               </div>
+
+              <Link
+                to="/services"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
+              >
+                See how I can help you <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
 
               {/* Highlight tags */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
