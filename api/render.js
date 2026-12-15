@@ -18,9 +18,9 @@ const SUPABASE_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdlZHl1aHZwbGhlenNreXNkYWN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTYzMzg1MzMsImV4cCI6MjA3MTkxNDUzM30.wwjLMmkbFL3DrIOpPuO6L_rMzXHJE7yDo_r1qvxyOEE";
 
 const NAME = "Justice Ansah";
-const TAGLINE = "Ghanaian robotics and IoT engineer and STEM educator";
+const TAGLINE = "Ghanaian multidisciplinary creative technologist and innovation specialist";
 const DEFAULT_DESC =
-  "Justice Ansah is a Ghanaian robotics and IoT engineer, STEM educator and self-taught innovator building practical technology for education, agriculture and sustainability.";
+  "Justice Ansah is a Ghanaian multidisciplinary creative technologist and innovation specialist: product design and 3D printing, robotics, IoT and software, AI training and consulting, and STEM education.";
 const DEFAULT_IMAGE = `${SITE}/og-image.png`;
 
 // ---------- helpers ----------
@@ -139,6 +139,7 @@ async function loadGallery() {
 const NAV = [
   ["/", "Home"],
   ["/about", "About"],
+  ["/services", "Services"],
   ["/resume", "Resume"],
   ["/projects", "Projects"],
   ["/blog", "Blog"],
@@ -173,7 +174,7 @@ ${inner}
 
 const intro = (data) => {
   const loc = data.about?.location ? `${data.about.location}, Ghana` : "Accra, Ghana";
-  return `<p class="lead">${esc(NAME)} is a ${esc(TAGLINE)} based in ${esc(loc)}. He builds practical technology for education, agriculture and sustainability, and teaches robotics to young learners as a STEM instructor at InovTech STEM Center.</p>`;
+  return `<p class="lead">${esc(NAME)} is a ${esc(TAGLINE)} based in ${esc(loc)}. He helps individuals, startups, businesses and schools turn ideas into practical solutions through creative product development, robotics, IoT and software, AI training and consulting, and STEM education, and teaches robotics as a STEM instructor at InovTech STEM Center.</p>`;
 };
 
 const impactList = (m) =>
@@ -213,6 +214,20 @@ const postList = (posts, limit) =>
 const skillList = (skills) =>
   skills.length ? `<h2>Skills</h2><ul>${skills.map((s) => `<li>${esc(s.name)}</li>`).join("")}</ul>` : "";
 
+
+// ---------- services (keep in step with src/data/services.ts) ----------
+const SERVICES = [
+  ["Creative Innovation & Product Development", "From a rough idea to a designed, modelled and printed product.", ["Creative concept development", "Product innovation", "Product design and development", "3D modelling and design", "3D printing and prototyping", "Digital creative design", "Personalised products and keepsakes", "Creative problem-solving"]],
+  ["Technology & Engineering Solutions", "Electronics, embedded systems, robotics and software that work in the real world.", ["Electronics development", "PCB design using KiCad", "ESP32 and Arduino programming", "Embedded systems development", "IoT development", "Robotics and automation", "CAD and mechanical modelling", "Software and web application development", "Technical troubleshooting and prototyping"]],
+  ["AI Training & Business Consulting", "Practical AI skills for individuals, and AI workflows for teams and businesses.", ["Individual AI tuition: ChatGPT and Gemini, prompt engineering, AI-assisted research, writing, content creation and learning", "Business AI training: office productivity, marketing, customer communication, research, reporting and responsible AI", "Business AI consulting: workflow assessment, AI tool recommendations, workflow design and implementation, staff training"]],
+  ["STEM & Technology Education", "Hands-on robotics, electronics and coding education for schools, teachers and learners.", ["Robotics education", "Arduino and electronics training", "Programming lessons", "AI literacy", "STEM workshops", "School robotics programmes", "Teacher technology training", "Educational resource development"]],
+];
+
+const servicesList = (full) =>
+  `<h2>Services</h2><ul>${SERVICES.map(
+    ([t, s, items]) => `<li><strong>${esc(t)}</strong>: ${esc(s)}${full ? `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}</li>`
+  ).join("\n")}</ul>${full ? "" : `<p><a href="/services">All services</a></p>`}`;
+
 // ---------- pages ----------
 const personRef = { "@id": `${SITE}/#person` };
 
@@ -220,9 +235,11 @@ const STATIC_PAGES = {
   "/": {
     needs: ["about", "projects", "posts", "recs", "impact"],
     build: (d) => ({
-      title: "Justice Ansah | Robotics, IoT & STEM Engineer",
+      title: "Justice Ansah | Creative Technologist & Innovation Specialist",
       description: DEFAULT_DESC,
-      body: `<h1>${esc(NAME)} — Robotics, IoT &amp; STEM Engineer</h1>
+      body: `<h1>${esc(NAME)} — Ideas. Creativity. Technology. Innovation.</h1>
+<p><strong>Creative Thinking. Intelligent Technology. Practical Innovation.</strong></p>
+${servicesList(false)}
 ${intro(d)}
 ${impactList(d.impact)}
 ${d.projects.length ? `<h2>Selected projects</h2>${projectList(d.projects.slice(0, 6))}<p><a href="/projects">All projects</a></p>` : ""}
@@ -233,15 +250,27 @@ ${d.recs.length ? `<h2>What people say</h2><ul>${d.recs.map((r) => `<li>${esc(r.
   "/about": {
     needs: ["about", "skills", "impact"],
     build: (d) => ({
-      title: "About Justice Ansah | Ghanaian Robotics & IoT Engineer",
+      title: "About Justice Ansah | Creative Technologist & Innovation Specialist",
       description:
-        "About Justice Ansah: Ghanaian self-taught robotics and IoT engineer, robotics instructor at InovTech STEM Center, and innovator in AgriTech and sustainability.",
+        "About Justice Ansah: Ghanaian creative technologist and innovation specialist, robotics and IoT engineer, AI trainer, and STEM instructor at InovTech STEM Center.",
       jsonLd: { "@context": "https://schema.org", "@type": "ProfilePage", mainEntity: personRef, url: `${SITE}/about` },
       body: `<h1>About ${esc(NAME)}</h1>
 ${intro(d)}
 ${d.about?.about_description ? paragraphs(d.about.about_description) : d.about?.description ? paragraphs(d.about.description) : ""}
 ${skillList(d.skills)}
 ${impactList(d.impact)}`,
+    }),
+  },
+  "/services": {
+    needs: [],
+    build: () => ({
+      title: "Services | Justice Ansah — Creative, Technology, AI & STEM",
+      description:
+        "Creative product development, technology and engineering, AI training and consulting, and STEM education services by Justice Ansah, for clients in Ghana and worldwide.",
+      body: `<h1>Services by ${esc(NAME)}</h1>
+<p class="lead">I help individuals, startups, businesses and educational institutions transform ideas into practical solutions through creative innovation, technology, artificial intelligence and education.</p>
+${servicesList(true)}
+<p><a href="/booking">Book a consultation</a>. Prices are quoted per project, in GHS or USD.</p>`,
     }),
   },
   "/projects": {
