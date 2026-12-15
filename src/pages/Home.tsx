@@ -7,13 +7,22 @@ import LogoCarousel from '@/components/LogoCarousel';
 import heroWorkspace2 from '@/assets/hero-workspace-2.jpg';
 import heroWorkspace3 from '@/assets/hero-workspace-3.jpg';
 import heroWorkspace4 from '@/assets/hero-workspace-4.jpg';
-import { Download, Github, Linkedin, Twitter, Instagram, ArrowDown, ExternalLink } from 'lucide-react';
+import { Github, Linkedin, Twitter, Instagram, ArrowDown, ExternalLink, Calendar, Briefcase } from 'lucide-react';
+import { BRAND } from '@/data/services';
+import {
+  ProfessionalIntro,
+  ServiceDivisionsGrid,
+  FeaturedProjects,
+  AiPromo,
+  CreativeShowcase,
+  LatestInsights,
+} from '@/components/home/HomeSections';
 import { Link } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 
-const ROLES = ['Robotics Engineer', 'IoT Developer', 'STEM Instructor', 'Innovator'];
+const ROLES = ['Creative Technologist', 'Innovation Specialist', 'AI Trainer & Consultant', 'Robotics & IoT Engineer', 'STEM Educator'];
 
 const Home = () => {
   // Use the preloaded /hero-lcp.jpg as the FIRST hero image — it matches the
@@ -22,7 +31,6 @@ const Home = () => {
   const [heroImages, setHeroImages] = useState(fallbackImages);
   const [socialLinks, setSocialLinks] = useState([]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [aboutContent, setAboutContent] = useState(null);
 
   // Typewriter state
   const [roleIndex, setRoleIndex] = useState(0);
@@ -42,9 +50,6 @@ const Home = () => {
       });
       supabase.from('social_links').select('*').eq('is_active', true).order('sort_order').then(({ data }) => {
         setSocialLinks(data || []);
-      });
-      supabase.from('about_content').select('*').single().then(({ data }) => {
-        setAboutContent(data);
       });
     };
 
@@ -104,7 +109,7 @@ const Home = () => {
 
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
-      <SEO fullTitle="Justice Ansah | Robotics, IoT & STEM Engineer" url="/" />
+      <SEO fullTitle="Justice Ansah | Creative Technologist & Innovation Specialist" url="/" />
       <Navigation />
 
       {/* Full-screen Hero Section */}
@@ -145,18 +150,23 @@ const Home = () => {
             <div className="space-y-5 sm:space-y-8 animate-fade-up">
               <div className="space-y-3 sm:space-y-4">
                 <p className="text-primary font-medium text-sm sm:text-base tracking-widest uppercase">
-                  Hello, I'm
+                  Justice Ansah · {BRAND.shortTitle}
                 </p>
-                <h1 className="hero-text text-[2.5rem] leading-[1.1] sm:text-5xl md:text-6xl lg:text-7xl">
-                  Justice <span className="font-black">ANSAH</span>
+                <h1 className="hero-text text-[2.25rem] leading-[1.1] sm:text-5xl md:text-6xl">
+                  Ideas. Creativity. <span className="font-black">Technology. Innovation.</span>
                 </h1>
                 {/* Typewriter */}
                 <div className="text-lg sm:text-2xl md:text-3xl font-heading font-semibold h-8 sm:h-10 flex items-center">
                   <span className="text-primary typewriter-cursor">{displayed}</span>
                 </div>
-                <p className="hero-subtitle text-sm sm:text-base md:text-lg max-w-lg">
-                  {aboutContent?.hero_description?.split('|')[0]?.trim() ||
-                    'Self-taught innovator bridging technology, agriculture, and sustainable development.'}
+                <p className="hero-subtitle text-sm sm:text-base md:text-lg max-w-xl">
+                  I am <strong className="text-foreground">Justice Ansah</strong>, a multidisciplinary creative
+                  technologist and innovation specialist helping individuals, businesses and institutions turn ideas
+                  into practical solutions.
+                </p>
+                <p className="hero-subtitle text-sm sm:text-base max-w-xl hidden sm:block">
+                  From technology development and creative product innovation to AI productivity training and STEM
+                  education, I bring creativity and technical thinking together to make things happen.
                 </p>
               </div>
 
@@ -164,14 +174,20 @@ const Home = () => {
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <Button asChild size="lg" className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-glow transition-all duration-300 hover:shadow-[0_0_28px_hsl(var(--primary)/0.5)] h-12 sm:h-11">
                   <Link to="/projects">
-                    <ExternalLink className="w-4 h-4 mr-2" />
-                    View My Projects
+                    <ExternalLink className="w-4 h-4 mr-2" aria-hidden="true" />
+                    Explore My Work
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline" className="w-full sm:w-auto border-primary/40 text-primary hover:bg-primary/10 hover:border-primary font-semibold transition-all duration-300 h-12 sm:h-11">
-                  <Link to="/resume">
-                    <Download className="w-4 h-4 mr-2" />
-                    Download Resume
+                  <Link to="/services">
+                    <Briefcase className="w-4 h-4 mr-2" aria-hidden="true" />
+                    Work With Me
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="ghost" className="w-full sm:w-auto text-foreground hover:text-primary hover:bg-primary/10 font-semibold h-12 sm:h-11">
+                  <Link to="/booking">
+                    <Calendar className="w-4 h-4 mr-2" aria-hidden="true" />
+                    Book a Consultation
                   </Link>
                 </Button>
               </div>
@@ -220,9 +236,15 @@ const Home = () => {
 
       {/* Below-fold sections: skip work until they scroll into view. */}
       <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 800px' } as any}>
+        <ProfessionalIntro />
+        <ServiceDivisionsGrid />
+        <FeaturedProjects />
+        <AiPromo />
+        <CreativeShowcase />
         <LogoCarousel />
         <ImpactMetrics />
         <Recommendations />
+        <LatestInsights />
         <Footer />
       </div>
     </div>
