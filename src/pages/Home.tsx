@@ -113,7 +113,7 @@ const Home = () => {
       <Navigation />
 
       {/* Full-screen Hero Section */}
-      <section className="relative min-h-[100dvh] flex items-center">
+      <section className="relative min-h-[calc(100svh-2rem)] flex items-center pt-[calc(var(--navigation-height)+env(safe-area-inset-top)+1.5rem)] pb-20">
         {/* Background Image */}
         <div className="absolute inset-0 z-0">
           {heroImages.map((img, idx) => {
@@ -145,7 +145,7 @@ const Home = () => {
         </div>
 
         {/* Content */}
-        <div ref={heroRef} className="container mx-auto px-4 sm:px-6 relative z-10 pt-16 sm:pt-0">
+        <div ref={heroRef} className="container mx-auto px-4 sm:px-6 relative z-10">
           <div className="max-w-2xl">
             <div className="space-y-5 sm:space-y-8 animate-fade-up">
               <div className="space-y-3 sm:space-y-4">

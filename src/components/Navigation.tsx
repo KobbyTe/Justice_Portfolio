@@ -141,8 +141,8 @@ const Navigation = () => {
           <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-primary/60 to-transparent" />
         )}
 
-        <div className="container mx-auto px-4 sm:px-6 py-2 sm:py-4">
-          <div className="flex items-center justify-between">
+        <div className="container mx-auto px-4 sm:px-6">
+          <div className="flex h-[var(--navigation-height)] items-center justify-between gap-2">
             {/* Logo / Monogram */}
             <Link
               to="/"
@@ -156,7 +156,7 @@ const Navigation = () => {
             </Link>
 
             {/* Desktop Navigation Links */}
-            <div className="hidden md:flex items-center space-x-1 lg:space-x-2">
+            <div className="hidden xl:flex items-center space-x-2">
               {navItems.filter((item) => item.primary).map((item) => (
                 <Link
                   key={item.path}
@@ -201,7 +201,7 @@ const Navigation = () => {
             <div className="flex items-center gap-2">
               <Link
                 to="/booking"
-                className="hidden lg:inline-flex items-center gap-2 h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="hidden xl:inline-flex items-center gap-2 h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
                 <Calendar className="w-4 h-4" aria-hidden="true" /> Book a Call
               </Link>
@@ -217,7 +217,7 @@ const Navigation = () => {
               <button
                 type="button"
                 ref={menuButtonRef}
-                className="md:hidden p-3 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg text-foreground hover:text-primary hover:bg-primary/10 active:bg-primary/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="xl:hidden p-3 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg text-foreground hover:text-primary hover:bg-primary/10 active:bg-primary/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
                 aria-expanded={isMenuOpen}
@@ -247,7 +247,7 @@ const Navigation = () => {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               aria-hidden="true"
-              className="md:hidden fixed inset-0 z-40 bg-background/60 backdrop-blur-sm"
+              className="xl:hidden fixed inset-0 z-40 bg-background/60 backdrop-blur-sm"
               onClick={() => setIsMenuOpen(false)}
             />
 
@@ -262,7 +262,7 @@ const Navigation = () => {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="md:hidden fixed inset-x-0 bottom-0 z-50 bg-background/98 backdrop-blur-xl rounded-t-[2rem] border-t border-border shadow-[0_-8px_32px_-8px_hsl(var(--foreground)/0.12)]"
+              className="xl:hidden fixed inset-x-0 bottom-0 z-50 max-h-[calc(100dvh-var(--navigation-height)-env(safe-area-inset-top)-1rem)] overflow-y-auto overscroll-contain bg-background/98 backdrop-blur-xl rounded-t-[2rem] border-t border-border shadow-[0_-8px_32px_-8px_hsl(var(--foreground)/0.12)]"
               style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
             >
               {/* Drag handle affordance */}
