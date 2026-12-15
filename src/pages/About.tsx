@@ -1,6 +1,9 @@
 import SEO from '@/components/SEO';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
+import ImpactMetrics from '@/components/ImpactMetrics';
+import Recommendations from '@/components/Recommendations';
+import LogoCarousel from '@/components/LogoCarousel';
 import SkillBar from '@/components/SkillBar';
 import portrait from '@/assets/portrait.jpg';
 import { useState, useEffect, useRef } from 'react';
@@ -329,6 +332,9 @@ const About = () => {
         </div>
       </section>
 
+      <ImpactMetrics />
+      <LogoCarousel />
+      <Recommendations />
       <Footer />
     </div>
   );

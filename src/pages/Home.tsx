@@ -1,28 +1,29 @@
 import SEO from '@/components/SEO';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
-import Recommendations from '@/components/Recommendations';
-import ImpactMetrics from '@/components/ImpactMetrics';
-import LogoCarousel from '@/components/LogoCarousel';
 import heroWorkspace2 from '@/assets/hero-workspace-2.jpg';
 import heroWorkspace3 from '@/assets/hero-workspace-3.jpg';
 import heroWorkspace4 from '@/assets/hero-workspace-4.jpg';
-import { Github, Linkedin, Twitter, Instagram, ArrowDown, ExternalLink, Calendar, Briefcase } from 'lucide-react';
+import { Github, Linkedin, Twitter, Instagram, ArrowDown, ArrowRight, ExternalLink, Calendar, Briefcase, User, Layers, BookOpen, Image, Award, FileText, MessageSquare } from 'lucide-react';
 import { BRAND } from '@/data/services';
-import {
-  ProfessionalIntro,
-  ServiceDivisionsGrid,
-  FeaturedProjects,
-  AiPromo,
-  CreativeShowcase,
-  LatestInsights,
-} from '@/components/home/HomeSections';
 import { Link } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 
 const ROLES = ['Creative Technologist', 'Innovation Specialist', 'AI Trainer & Consultant', 'Robotics & IoT Engineer', 'STEM Educator'];
+
+const PAGE_LINKS = [
+  { path: '/about', label: 'About', icon: User },
+  { path: '/services', label: 'Services', icon: Layers },
+  { path: '/projects', label: 'Portfolio', icon: Briefcase },
+  { path: '/blog', label: 'Insights', icon: BookOpen },
+  { path: '/gallery', label: 'Gallery', icon: Image },
+  { path: '/certificates', label: 'Certificates', icon: Award },
+  { path: '/resume', label: 'Resume', icon: FileText },
+  { path: '/wall', label: 'Wall', icon: MessageSquare },
+  { path: '/booking', label: 'Book a Call', icon: Calendar },
+];
 
 const Home = () => {
   // Use the preloaded /hero-lcp.jpg as the FIRST hero image — it matches the
@@ -111,6 +112,8 @@ const Home = () => {
     <div className="min-h-screen bg-background relative overflow-hidden">
       <SEO fullTitle="Justice Ansah | Creative Technologist & Innovation Specialist" url="/" />
       <Navigation />
+
+      <main>
 
       {/* Full-screen Hero Section */}
       <section className="relative min-h-[calc(100svh-2rem)] flex items-center pt-[calc(var(--navigation-height)+env(safe-area-inset-top)+1.5rem)] pb-20">
@@ -234,19 +237,22 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Below-fold sections: skip work until they scroll into view. */}
-      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 800px' } as any}>
-        <ProfessionalIntro />
-        <ServiceDivisionsGrid />
-        <FeaturedProjects />
-        <AiPromo />
-        <CreativeShowcase />
-        <LogoCarousel />
-        <ImpactMetrics />
-        <Recommendations />
-        <LatestInsights />
-        <Footer />
-      </div>
+      <section aria-labelledby="explore-pages-title" className="py-12 sm:py-16 border-t border-border">
+        <div className="container mx-auto px-4 sm:px-6 max-w-5xl">
+          <h2 id="explore-pages-title" className="section-heading text-center">Explore the website</h2>
+          <nav aria-label="Explore pages" className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+            {PAGE_LINKS.map(({ path, label, icon: Icon }) => (
+              <Link key={path} to={path} className="group glass-card glow-border-hover flex items-center gap-3 p-4 sm:p-5 min-h-[64px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Icon className="w-5 h-5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="font-heading font-semibold text-sm sm:text-base">{label}</span>
+                <ArrowRight className="hidden sm:block w-4 h-4 ml-auto shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+              </Link>
+            ))}
+          </nav>
+        </div>
+      </section>
+      </main>
+      <Footer />
     </div>
   );
 };
