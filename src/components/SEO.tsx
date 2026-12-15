@@ -2,7 +2,7 @@ import { Helmet } from 'react-helmet-async';
 
 const SITE_NAME = 'Justice Ansah';
 const DEFAULT_DESCRIPTION =
-  'Justice Ansah is a Ghanaian autodidact engineer, robotics and IoT developer, STEM educator and innovator building practical technology across education, agriculture and sustainability.';
+  'Justice Ansah is a Ghanaian multidisciplinary creative technologist and innovation specialist: product design and 3D printing, robotics, IoT and software, AI training and consulting, and STEM education.';
 const DEFAULT_IMAGE = '/og-image.png';
 const PERSON_ID = 'https://justiceansah.com/#person';
 
