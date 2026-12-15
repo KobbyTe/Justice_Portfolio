@@ -23,7 +23,7 @@
       "destination": "/api/render?path=/"
     },
     {
-      "source": "/:page(about|projects|blog|resume|certificates|gallery|booking|wall)",
+      "source": "/:page(about|services|projects|blog|resume|certificates|gallery|booking|wall)",
       "destination": "/api/render?path=/:page"
     },
     {
