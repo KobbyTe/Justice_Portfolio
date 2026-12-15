@@ -34,6 +34,7 @@ const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Booking = lazy(() => import("./pages/Booking"));
+const Services = lazy(() => import("./pages/Services"));
 const SubmitRecommendation = lazy(() => import("./pages/SubmitRecommendation"));
 
 const queryClient = new QueryClient({
@@ -68,6 +69,7 @@ const AnimatedRoutes = () => {
         <Routes location={location}>
           <Route path="/" element={<PageTransition><Home /></PageTransition>} />
           <Route path="/about" element={<PageTransition><About /></PageTransition>} />
+          <Route path="/services" element={<PageTransition><Services /></PageTransition>} />
           <Route path="/resume" element={<PageTransition><Resume /></PageTransition>} />
           <Route path="/projects" element={<PageTransition><Projects /></PageTransition>} />
           <Route path="/blog" element={<PageTransition><Blog /></PageTransition>} />
