@@ -14,8 +14,16 @@ import {
   Award,
   Calendar,
   MessageSquare,
+  Layers,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { ChevronDown } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 
@@ -23,6 +31,8 @@ interface NavItem {
   path: string;
   label: string;
   icon: LucideIcon;
+  /** Shown in the desktop bar; everything is always shown in the mobile menu. */
+  primary?: boolean;
 }
 
 const Navigation = () => {
@@ -78,15 +88,16 @@ const Navigation = () => {
   }, [isMenuOpen]);
 
   const navItems: NavItem[] = [
-    { path: '/', label: 'Home', icon: Home },
-    { path: '/about', label: 'About', icon: User },
+    { path: '/', label: 'Home', icon: Home, primary: true },
+    { path: '/about', label: 'About', icon: User, primary: true },
+    { path: '/services', label: 'Services', icon: Layers, primary: true },
+    { path: '/projects', label: 'Portfolio', icon: Briefcase, primary: true },
+    { path: '/blog', label: 'Insights', icon: BookOpen, primary: true },
+    { path: '/gallery', label: 'Gallery', icon: ImageIcon, primary: true },
     { path: '/resume', label: 'Resume', icon: FileText },
-    { path: '/projects', label: 'Projects', icon: Briefcase },
-    { path: '/blog', label: 'Blog', icon: BookOpen },
-    { path: '/gallery', label: 'Gallery', icon: ImageIcon },
     { path: '/certificates', label: 'Certificates', icon: Award },
-    { path: '/booking', label: 'Booking', icon: Calendar },
     { path: '/wall', label: 'Wall', icon: MessageSquare },
+    { path: '/booking', label: 'Book a Call', icon: Calendar },
   ];
 
   const handleGridKeyDown = (e: React.KeyboardEvent<HTMLAnchorElement>, index: number) => {
@@ -146,7 +157,7 @@ const Navigation = () => {
 
             {/* Desktop Navigation Links */}
             <div className="hidden md:flex items-center space-x-1 lg:space-x-2">
-              {navItems.map((item) => (
+              {navItems.filter((item) => item.primary).map((item) => (
                 <Link
                   key={item.path}
                   to={item.path}
@@ -164,10 +175,36 @@ const Navigation = () => {
                   }`} />
                 </Link>
               ))}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className={`inline-flex items-center gap-1 text-sm font-medium px-3 py-2 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    navItems.some((i) => !i.primary && i.path !== '/booking' && isActive(i.path)) ? 'text-primary' : 'text-foreground hover:text-primary'
+                  }`}
+                >
+                  More <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {navItems
+                    .filter((i) => !i.primary && i.path !== '/booking')
+                    .map((i) => (
+                      <DropdownMenuItem key={i.path} asChild>
+                        <Link to={i.path} className="gap-2 cursor-pointer">
+                          <i.icon className="w-4 h-4" aria-hidden="true" /> {i.label}
+                        </Link>
+                      </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
 
-            {/* Theme toggle + Mobile Menu */}
+            {/* Book CTA + Theme toggle + Mobile Menu */}
             <div className="flex items-center gap-2">
+              <Link
+                to="/booking"
+                className="hidden lg:inline-flex items-center gap-2 h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                <Calendar className="w-4 h-4" aria-hidden="true" /> Book a Call
+              </Link>
               <button
                 type="button"
                 onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
