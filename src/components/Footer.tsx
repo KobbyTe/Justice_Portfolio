@@ -1,4 +1,5 @@
-import { Github, Linkedin, Twitter, Mail, ArrowUp, Instagram, Youtube, Facebook, ExternalLink } from 'lucide-react';
+import { Github, Linkedin, Twitter, Mail, ArrowUp, Instagram, Youtube, Facebook, ExternalLink, Calendar } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -48,12 +49,18 @@ const Footer = () => {
           Let's Build Something Together
         </h2>
         <p className="text-muted-foreground max-w-md mx-auto text-sm mb-6 sm:mb-8">
-          Whether it's a robotics project, STEM collaboration, or just a conversation about innovation — I'm open.
+          Whether it's a product idea, a technology build, AI training for your team or a STEM programme, I'd love to hear about it.
         </p>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 max-w-sm sm:max-w-none mx-auto">
           <Button asChild size="lg" className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-glow hover:shadow-[0_0_28px_hsl(var(--primary)/0.5)] transition-all duration-300">
+            <Link to="/booking">
+              <Calendar className="w-4 h-4 mr-2" aria-hidden="true" />
+              Book a Consultation
+            </Link>
+          </Button>
+          <Button asChild size="lg" variant="outline" className="border-primary/40 text-primary hover:bg-primary/10 font-semibold transition-all duration-300">
             <a href="mailto:kwabenatekyi19@gmail.com">
-              <Mail className="w-4 h-4 mr-2" />
+              <Mail className="w-4 h-4 mr-2" aria-hidden="true" />
               Email Me
             </a>
           </Button>
