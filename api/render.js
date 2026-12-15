@@ -233,19 +233,22 @@ const personRef = { "@id": `${SITE}/#person` };
 
 const STATIC_PAGES = {
   "/": {
-    needs: ["about"],
+    needs: ["about", "projects", "posts", "recs", "impact"],
     build: (d) => ({
       title: "Justice Ansah | Creative Technologist & Innovation Specialist",
       description: DEFAULT_DESC,
       body: `<h1>${esc(NAME)} — Ideas. Creativity. Technology. Innovation.</h1>
 <p><strong>Creative Thinking. Intelligent Technology. Practical Innovation.</strong></p>
+${servicesList(false)}
 ${intro(d)}
-<p><a href="/projects">Explore My Work</a> · <a href="/services">Work With Me</a> · <a href="/booking">Book a Consultation</a></p>
-<h2>Explore the website</h2><ul>${NAV.filter(([path]) => path !== "/").map(([path, label]) => `<li><a href="${path}">${esc(label)}</a></li>`).join("\n")}</ul>`,
+${impactList(d.impact)}
+${d.projects.length ? `<h2>Selected projects</h2>${projectList(d.projects.slice(0, 6))}<p><a href="/projects">All projects</a></p>` : ""}
+${d.posts.length ? `<h2>Latest posts and videos</h2>${postList(d.posts, 6)}<p><a href="/blog">All posts</a></p>` : ""}
+${d.recs.length ? `<h2>What people say</h2><ul>${d.recs.map((r) => `<li>${esc(r.name)}${r.position ? `, ${esc(r.position)}` : ""}${r.company ? ` at ${esc(r.company)}` : ""}: “${esc(truncate(r.message, 300))}”</li>`).join("\n")}</ul>` : ""}`,
     }),
   },
   "/about": {
-    needs: ["about", "skills", "impact", "recs"],
+    needs: ["about", "skills", "impact"],
     build: (d) => ({
       title: "About Justice Ansah | Creative Technologist & Innovation Specialist",
       description:
@@ -255,8 +258,7 @@ ${intro(d)}
 ${intro(d)}
 ${d.about?.about_description ? paragraphs(d.about.about_description) : d.about?.description ? paragraphs(d.about.description) : ""}
 ${skillList(d.skills)}
-${impactList(d.impact)}
-${d.recs.length ? `<h2>What people say</h2><ul>${d.recs.map((r) => `<li>${esc(r.name)}${r.position ? `, ${esc(r.position)}` : ""}${r.company ? ` at ${esc(r.company)}` : ""}: “${esc(truncate(r.message, 300))}”</li>`).join("\n")}</ul>` : ""}`,
+${impactList(d.impact)}`,
     }),
   },
   "/services": {

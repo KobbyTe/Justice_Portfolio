@@ -1,7 +1,6 @@
 import SEO from '@/components/SEO';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
-import { AiPromo } from '@/components/home/HomeSections';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Check, Calendar, ArrowRight } from 'lucide-react';
@@ -129,7 +128,6 @@ const Services = () => {
         </section>
       </div>
 
-      <AiPromo />
       <Footer />
     </div>
   );

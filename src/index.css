@@ -8,7 +8,6 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    --navigation-height: 4rem;
     /* Light theme */
     --background: 210 20% 98%;
     --foreground: 218 25% 12%;
@@ -100,14 +99,6 @@ All colors MUST be HSL.
 }
 
 @layer base {
-  @media (min-width: 640px) {
-    :root { --navigation-height: 5rem; }
-  }
-
-  @media (min-width: 768px) {
-    :root { --navigation-height: 5.5rem; }
-  }
-
   * {
     @apply border-border;
   }
