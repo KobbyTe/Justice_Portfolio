@@ -45,6 +45,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Calendar, Clock, CheckCircle2, ArrowLeft, Globe, Loader2, Mail, MessageCircle, RefreshCw, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
+import { sendBookingEmails } from '@/lib/bookingEmails';
 
 type Step = 'pathway' | 'details' | 'time' | 'success';
 const STEPS: { key: Step; label: string }[] = [
@@ -76,6 +77,7 @@ const Booking = () => {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Appointment | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const [booked, setBooked] = useState<{
     ref: string;
     appt: SlotTimes;
@@ -268,6 +270,22 @@ const Booking = () => {
 
       setBooked({ ref, appt, pathway, summary, name, service, duration });
       setStep('success');
+
+      // Emails go out only now that the booking is saved. A failure here never
+      // affects the booking; the reference makes retries safe on the server.
+      const details = answerLines()
+        .filter(([label, value]) => value && !['Duration', 'Price shown'].includes(label))
+        .map(([label, value]) => `${label}: ${value}`)
+        .join('\n');
+      setEmailStatus('sending');
+      sendBookingEmails({
+        ref, name, email, phone, service,
+        date: appt.slot_date,
+        start: appt.start_time.slice(0, 5),
+        end: appt.end_time.slice(0, 5),
+        duration,
+        message: details.slice(0, 2000),
+      }).then((ok) => setEmailStatus(ok ? 'sent' : 'failed'));
     } catch (e: any) {
       toast.error(`Sorry, the booking didn't go through: ${e?.message || 'please try again'}`);
     } finally {
@@ -276,6 +294,7 @@ const Booking = () => {
   };
 
   const reset = () => {
+    setEmailStatus('idle');
     setChosen(null);
     setPathway(null);
     setAnswers({});
@@ -670,7 +689,12 @@ const Booking = () => {
                 <h2 className="text-2xl font-bold mb-2">Booking request received</h2>
                 {booked ? (
                   <>
-                    <p className="text-muted-foreground mb-6">Thanks, {booked.name.split(' ')[0]}. I'll confirm by email or WhatsApp.</p>
+                    <p className="text-muted-foreground mb-2">Thanks, {booked.name.split(' ')[0]}. Your booking has been saved.</p>
+                    <p className="text-sm mb-6 text-muted-foreground" aria-live="polite">
+                      {emailStatus === 'sending' && 'Sending your confirmation email…'}
+                      {emailStatus === 'sent' && `A confirmation email is on its way to ${contact.email.trim()}.`}
+                      {emailStatus === 'failed' && "We couldn't send the confirmation email just now, but your booking is saved. I'll confirm by email or WhatsApp."}
+                    </p>
                     <Card className="text-left mb-6">
                       <CardContent className="py-4 space-y-1.5 text-sm">
                         <p><span className="text-muted-foreground">Reference:</span> <span className="font-mono font-semibold">{booked.ref}</span></p>
