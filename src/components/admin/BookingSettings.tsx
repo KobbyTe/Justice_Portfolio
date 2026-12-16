@@ -8,6 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ChevronDown, ChevronUp, Loader2, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  ALL_VARIANTS,
   DAY_NAMES,
   DEFAULT_CONFIG,
   PATHWAYS,
@@ -53,9 +54,16 @@ const BookingSettings = ({ slotLengths }: { slotLengths: number[] }) => {
     update(id, { price: { ...cfg.pathways[id].price, ...patch } });
 
   const save = async () => {
+    for (const [i, d] of cfg.availability.weekly.entries()) {
+      if (d.open && d.from >= d.to) return toast.error(`${DAY_NAMES[i]}: closing time must be after opening time`);
+    }
+    for (const v of ALL_VARIANTS) {
+      const d = cfg.durations[v.id];
+      if (!(d >= 5 && d <= 600)) return toast.error(`${v.pathway.name}, ${v.label}: enter a duration between 5 and 600 minutes`);
+    }
     for (const p of PATHWAYS) {
       const s = cfg.pathways[p.id];
-      if (s.from >= s.to) return toast.error(`${p.name}: the latest time must be after the earliest time`);
+      if (s.from >= s.to) return toast.error(`${p.name}: "Only until" must be after "Only from"`);
       if (!s.days.length && s.enabled) return toast.error(`${p.name}: choose at least one day, or switch the pathway off`);
       if ((s.price.mode === 'fixed' || s.price.mode === 'from') && !s.price.GHS.trim() && !s.price.USD.trim())
         return toast.error(`${p.name}: enter a price in GHS or USD, or choose "Contact for a quote"`);
@@ -81,6 +89,17 @@ const BookingSettings = ({ slotLengths }: { slotLengths: number[] }) => {
   };
 
   const longestSlot = slotLengths.length ? Math.max(...slotLengths) : 0;
+  const av = cfg.availability;
+  const setAv = (patch: Partial<BookingConfig['availability']>) => {
+    setCfg((c) => ({ ...c, availability: { ...c.availability, ...patch } }));
+    setDirty(true);
+  };
+  const setDay = (i: number, patch: Partial<BookingConfig['availability']['weekly'][number]>) =>
+    setAv({ weekly: av.weekly.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
+  const setDuration = (id: string, minutes: number) => {
+    setCfg((c) => ({ ...c, durations: { ...c.durations, [id]: minutes } }));
+    setDirty(true);
+  };
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
@@ -89,7 +108,7 @@ const BookingSettings = ({ slotLengths }: { slotLengths: number[] }) => {
           <CardHeader className="cursor-pointer hover:bg-muted/30 transition-colors rounded-t-lg">
             <CardTitle className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2">
-                <Settings2 className="w-5 h-5" /> Booking services: duration, pricing, availability, notifications
+                <Settings2 className="w-5 h-5" /> Booking settings: working hours, durations, pricing, notifications
               </span>
               {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </CardTitle>
@@ -103,15 +122,86 @@ const BookingSettings = ({ slotLengths }: { slotLengths: number[] }) => {
               </div>
             ) : (
               <>
+                {/* Availability */}
+                <div className="rounded-lg border p-4 space-y-4">
+                  <h3 className="font-semibold">Working hours (when clients can book)</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Clients book individual appointments inside these hours. Each appointment lasts its service's duration (below), with
+                    the buffer kept free between appointments. The buffer is never added to the client's appointment.
+                  </p>
+                  <div className="space-y-2">
+                    {DAY_NAMES.map((d, i) => (
+                      <div key={d} className="flex items-center gap-3 flex-wrap">
+                        <label className="flex items-center gap-2 w-24 text-sm">
+                          <Switch checked={av.weekly[i].open} onCheckedChange={(v) => setDay(i, { open: v })} />
+                          {d}
+                        </label>
+                        {av.weekly[i].open ? (
+                          <>
+                            <Input type="time" className="w-32 h-8" value={av.weekly[i].from} onChange={(e) => setDay(i, { from: e.target.value })} />
+                            <span className="text-sm text-muted-foreground">to</span>
+                            <Input type="time" className="w-32 h-8" value={av.weekly[i].to} onChange={(e) => setDay(i, { to: e.target.value })} />
+                          </>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">Unavailable</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium">Buffer between appointments (minutes)</label>
+                      <Input type="number" min={0} max={240} step={5} value={av.buffer} onChange={(e) => setAv({ buffer: Math.max(0, Number(e.target.value) || 0) })} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium">Minimum notice (hours)</label>
+                      <Input type="number" min={0} max={720} value={av.minNoticeHours} onChange={(e) => setAv({ minNoticeHours: Math.max(0, Number(e.target.value) || 0) })} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium">Open bookings this many days ahead</label>
+                      <Input type="number" min={1} max={120} value={av.horizonDays} onChange={(e) => setAv({ horizonDays: Math.min(120, Math.max(1, Number(e.target.value) || 28)) })} />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Switch checked={av.autoCreate} onCheckedChange={(v) => setAv({ autoCreate: v })} />
+                    Add these hours to the calendar automatically (days you have already set up, blocked or changed are left alone)
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    To take a day off or change one day's hours, use "Block day" or edit that day's window under Availability windows.
+                  </p>
+                </div>
+
+                {/* Durations */}
+                <div className="rounded-lg border p-4 space-y-3">
+                  <h3 className="font-semibold">Appointment duration per service</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {ALL_VARIANTS.map((v) => {
+                      const d = cfg.durations[v.id] ?? v.defaultDuration;
+                      return (
+                        <label key={v.id} className="flex items-center justify-between gap-3 text-sm border rounded-md px-3 py-2">
+                          <span>
+                            <span className="text-muted-foreground">{v.pathway.name}:</span> {v.label}
+                          </span>
+                          <span className="flex items-center gap-1 shrink-0">
+                            <Input type="number" min={5} max={600} step={5} className="w-20 h-8" value={d} onChange={(e) => setDuration(v.id, Number(e.target.value) || 0)} />
+                            min
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {longestSlot > 0 && ALL_VARIANTS.some((v) => (cfg.durations[v.id] ?? v.defaultDuration) > longestSlot) && (
+                    <p className="text-xs text-destructive">Some durations are longer than all your availability windows ({longestSlot} min), so those services will show no times.</p>
+                  )}
+                </div>
+
                 <p className="text-sm text-muted-foreground">
-                  Each service uses your open times below, filtered by its own days and hours. A time is offered only if it is at
-                  least as long as the service's appointment. Prices are shown exactly as you enter them; GHS and USD are never
-                  converted.
+                  Prices are shown exactly as you enter them; GHS and USD are never converted. You can also limit a service to certain
+                  days or hours within your working hours.
                 </p>
 
                 {PATHWAYS.map((p) => {
                   const s = cfg.pathways[p.id];
-                  const tooLong = longestSlot > 0 && s.duration > longestSlot;
                   return (
                     <div key={p.id} className={`rounded-lg border p-4 space-y-4 ${s.enabled ? '' : 'opacity-60'}`}>
                       <div className="flex items-center justify-between gap-2">
@@ -122,24 +212,19 @@ const BookingSettings = ({ slotLengths }: { slotLengths: number[] }) => {
                         </label>
                       </div>
 
-                      <div className="grid gap-4 sm:grid-cols-3">
+                      <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                          <label className="text-xs font-medium">Appointment length (minutes)</label>
-                          <Input type="number" min={15} max={480} step={15} value={s.duration} onChange={(e) => update(p.id, { duration: Number(e.target.value) || 15 })} />
-                          {tooLong && <p className="text-xs text-destructive">Longer than all your open times ({longestSlot} min), so nothing will show.</p>}
-                        </div>
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-medium">Earliest start (GMT)</label>
+                          <label className="text-xs font-medium">Only from (GMT)</label>
                           <Input type="time" value={s.from} onChange={(e) => update(p.id, { from: e.target.value || '00:00' })} />
                         </div>
                         <div className="space-y-1.5">
-                          <label className="text-xs font-medium">Latest finish (GMT)</label>
+                          <label className="text-xs font-medium">Only until (GMT)</label>
                           <Input type="time" value={s.to} onChange={(e) => update(p.id, { to: e.target.value || '23:59' })} />
                         </div>
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-xs font-medium">Days this service can be booked</label>
+                        <label className="text-xs font-medium">Days this service can be booked (within your working hours)</label>
                         <div className="flex flex-wrap gap-1.5">
                           {DAY_NAMES.map((d, i) => {
                             const on = s.days.includes(i);
