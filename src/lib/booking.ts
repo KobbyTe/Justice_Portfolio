@@ -180,25 +180,28 @@ export function downloadIcs(filename: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-// ---------- slots taken in this browser ----------
-// The public list of open times is only refreshed when the admin dashboard is
-// opened, so remember what this visitor just booked and hide it straight away.
-const TAKEN_KEY = 'booking:taken-slots';
+// ---------- appointments booked in this browser ----------
+// The public availability file is only refreshed when the admin dashboard is
+// opened, so remember what this visitor just booked and treat it as taken.
+const TAKEN_KEY = 'booking:taken-appointments';
 
-export function rememberTaken(slotId: string) {
+export type TakenAppointment = { slot_id: string; slot_date: string; start_time: string; end_time: string };
+
+export function rememberBooked(a: TakenAppointment) {
   try {
-    const list: string[] = JSON.parse(localStorage.getItem(TAKEN_KEY) || '[]');
-    if (!list.includes(slotId)) list.push(slotId);
+    const list: TakenAppointment[] = JSON.parse(localStorage.getItem(TAKEN_KEY) || '[]');
+    list.push(a);
     localStorage.setItem(TAKEN_KEY, JSON.stringify(list.slice(-50)));
   } catch {
     /* storage unavailable */
   }
 }
 
-export function takenInThisBrowser(): Set<string> {
+export function bookedInThisBrowser(): TakenAppointment[] {
   try {
-    return new Set(JSON.parse(localStorage.getItem(TAKEN_KEY) || '[]'));
+    const list = JSON.parse(localStorage.getItem(TAKEN_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((x) => x && x.slot_date && x.start_time && x.end_time) : [];
   } catch {
-    return new Set();
+    return [];
   }
 }
