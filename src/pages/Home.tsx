@@ -7,13 +7,13 @@ import LogoCarousel from '@/components/LogoCarousel';
 import heroWorkspace2 from '@/assets/hero-workspace-2.jpg';
 import heroWorkspace3 from '@/assets/hero-workspace-3.jpg';
 import heroWorkspace4 from '@/assets/hero-workspace-4.jpg';
-import { Download, Github, Linkedin, Twitter, Instagram, ArrowDown, ExternalLink } from 'lucide-react';
+import { Calendar, Download, Github, Linkedin, Twitter, Instagram, ArrowDown, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 
-const ROLES = ['Robotics Engineer', 'IoT Developer', 'STEM Instructor', 'Innovator'];
+const ROLES = ['Creative Technologist', 'Innovation Specialist', 'AI Trainer & Consultant', 'Robotics & IoT Engineer', 'STEM Educator'];
 
 const Home = () => {
   // Use the preloaded /hero-lcp.jpg as the FIRST hero image — it matches the
@@ -104,7 +104,7 @@ const Home = () => {
 
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
-      <SEO fullTitle="Justice Ansah | Robotics, IoT & STEM Engineer" url="/" />
+      <SEO fullTitle="Justice Ansah | Creative Technologist & Innovation Specialist" url="/" />
       <Navigation />
 
       {/* Full-screen Hero Section */}
@@ -155,8 +155,8 @@ const Home = () => {
                   <span className="text-primary typewriter-cursor">{displayed}</span>
                 </div>
                 <p className="hero-subtitle text-sm sm:text-base md:text-lg max-w-lg">
-                  {aboutContent?.hero_description?.split('|')[0]?.trim() ||
-                    'Self-taught innovator bridging technology, agriculture, and sustainable development.'}
+                  A multidisciplinary creative technologist and innovation specialist helping individuals, businesses and
+                  institutions turn ideas into practical solutions.
                 </p>
               </div>
 
@@ -165,13 +165,13 @@ const Home = () => {
                 <Button asChild size="lg" className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-glow transition-all duration-300 hover:shadow-[0_0_28px_hsl(var(--primary)/0.5)] h-12 sm:h-11">
                   <Link to="/projects">
                     <ExternalLink className="w-4 h-4 mr-2" />
-                    View My Projects
+                    Explore My Work
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline" className="w-full sm:w-auto border-primary/40 text-primary hover:bg-primary/10 hover:border-primary font-semibold transition-all duration-300 h-12 sm:h-11">
-                  <Link to="/resume">
-                    <Download className="w-4 h-4 mr-2" />
-                    Download Resume
+                  <Link to="/booking">
+                    <Calendar className="w-4 h-4 mr-2" />
+                    Book a Consultation
                   </Link>
                 </Button>
               </div>
