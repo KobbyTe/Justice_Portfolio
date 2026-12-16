@@ -3,6 +3,16 @@ import { supabase } from '@/integrations/supabase/client';
 import { publishOpenSlots } from '@/lib/slotStore';
 import { slotInstants, slotMinutes, unpackMessage } from '@/lib/booking';
 import BookingSettings from '@/components/admin/BookingSettings';
+import { loadBookingConfig } from '@/lib/bookingConfig';
+import {
+  bookingInterval,
+  bookingMinutes,
+  generateAppointments,
+  missingWindows,
+  toMin,
+  withAppointment,
+  type Appointment,
+} from '@/lib/scheduling';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,10 +55,6 @@ type Booking = {
   appointment_slots: { slot_date: string; start_time: string; end_time: string } | null;
 };
 
-const toMin = (t: string) => {
-  const [h, m] = t.slice(0, 5).split(':').map(Number);
-  return h * 60 + m;
-};
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) =>
   toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
 const slotLabel = (s: { slot_date: string; start_time: string; end_time: string }) =>
@@ -76,12 +82,26 @@ const AppointmentManagement = () => {
     loadData();
   }, []);
 
-  const loadData = async () => {
-    const [slotsRes, bookingsRes] = await Promise.all([
+  const [buffer, setBuffer] = useState(15);
+
+  const loadData = async (allowAutoCreate = true) => {
+    const [slotsRes, bookingsRes, cfg] = await Promise.all([
       supabase.from('appointment_slots').select('*').order('slot_date', { ascending: true }).order('start_time', { ascending: true }),
       supabase.from('bookings').select('*, appointment_slots(slot_date, start_time, end_time)').order('created_at', { ascending: false }),
+      loadBookingConfig(true),
     ]);
     if (slotsRes.error) toast.error(`Could not load slots: ${slotsRes.error.message}`);
+    setBuffer(cfg.availability.buffer);
+    // Keep working-hours windows in place for the coming weeks. Days that already
+    // have any window (open, closed or custom) are never touched.
+    if (allowAutoCreate && slotsRes.data && cfg.availability.autoCreate) {
+      const rows = missingWindows(slotsRes.data as Slot[], cfg.availability.weekly, cfg.availability.horizonDays);
+      if (rows.length) {
+        const { error } = await supabase.from('appointment_slots').insert(rows);
+        if (error) toast.error(`Could not add your working hours: ${error.message}`);
+        else return loadData(false);
+      }
+    }
     setSlots((slotsRes.data as Slot[]) || []);
     setBookings((bookingsRes.data as unknown as Booking[]) || []);
     // Keep the public booking page's list of open times in step with these changes.
@@ -95,6 +115,10 @@ const AppointmentManagement = () => {
   const now = Date.now();
   const isPast = (s: { slot_date: string; start_time: string; end_time: string }) => slotInstants(s).end.getTime() < now;
 
+  const slotById = useMemo(() => new Map(slots.map((s) => [s.id, s])), [slots]);
+  /** The actual appointment a booking occupies (its own times, or its whole window for older bookings). */
+  const intervalOf = (b: Booking) => bookingInterval(b.message, slotById.get(b.slot_id) || (b.appointment_slots ? { id: b.slot_id, ...b.appointment_slots } : null));
+
   const activeBySlot = useMemo(() => {
     const m = new Map<string, Booking[]>();
     for (const b of bookings) {
@@ -103,6 +127,21 @@ const AppointmentManagement = () => {
     }
     return m;
   }, [bookings]);
+
+  /** Active bookings whose appointments overlap another active booking's. */
+  const overlapping = useMemo(() => {
+    const active = bookings.filter((b) => ACTIVE.has(b.status)).map((b) => ({ b, i: intervalOf(b) })).filter((x) => x.i);
+    const ids = new Set<string>();
+    for (let x = 0; x < active.length; x++)
+      for (let y = x + 1; y < active.length; y++) {
+        const a = active[x].i!, c = active[y].i!;
+        if (a.slot_date === c.slot_date && toMin(a.start_time) < toMin(c.end_time) && toMin(c.start_time) < toMin(a.end_time)) {
+          ids.add(active[x].b.id);
+          ids.add(active[y].b.id);
+        }
+      }
+    return ids;
+  }, [bookings, slotById]);
 
   // ---------- bulk scheduling ----------
   const toggleDay = (i: number) => setSelectedDays((p) => (p.includes(i) ? p.filter((d) => d !== i) : [...p, i].sort()));
@@ -215,28 +254,21 @@ const AppointmentManagement = () => {
   };
 
   // ---------- bookings ----------
-  // A slot closes when a booking on it is confirmed. It reopens only when a
-  // confirmed booking leaves it (cancelled, moved or deleted), so a slot you
-  // closed by hand stays closed.
-  const syncSlot = async (slotId: string, afterBookings: Booking[], hadConfirmed: boolean) => {
-    const slot = slots.find((s) => s.id === slotId);
-    if (!slot || isPast(slot)) return;
-    const confirmed = afterBookings.some((b) => b.slot_id === slotId && b.status === 'confirmed');
-    if (confirmed && slot.is_available) await setAvailability([slotId], false);
-    else if (!confirmed && hadConfirmed && !slot.is_available) await setAvailability([slotId], true);
-  };
-
+  // Windows stay open when a booking is confirmed: other appointments can still
+  // be booked around it. Taken times are excluded when appointments are generated.
   const handleUpdateBookingStatus = async (booking: Booking, status: string) => {
-    if (status === 'confirmed') {
-      const others = (activeBySlot.get(booking.slot_id) || []).filter((b) => b.id !== booking.id);
-      if (others.some((b) => b.status === 'confirmed')) {
-        return toast.error('Another booking is already confirmed for this time. Reschedule one of them first.');
-      }
+    if (status === 'confirmed' && overlapping.has(booking.id)) {
+      const mine = intervalOf(booking);
+      const clash = bookings.find((b) => {
+        if (b.id === booking.id || b.status !== 'confirmed' || !mine) return false;
+        const o = intervalOf(b);
+        return !!o && o.slot_date === mine.slot_date && toMin(o.start_time) < toMin(mine.end_time) && toMin(mine.start_time) < toMin(o.end_time);
+      });
+      if (clash) return toast.error(`This overlaps ${clash.name}'s confirmed booking. Reschedule one of them first.`);
     }
     try {
       const { error } = await supabase.from('bookings').update({ status }).eq('id', booking.id);
       if (error) throw error;
-      await syncSlot(booking.slot_id, bookings.map((b) => (b.id === booking.id ? { ...b, status } : b)), booking.status === 'confirmed');
       toast.success(`Booking ${status}`);
       loadData();
     } catch {
@@ -244,14 +276,11 @@ const AppointmentManagement = () => {
     }
   };
 
-  const handleReschedule = async (booking: Booking, newSlotId: string) => {
-    if (newSlotId === booking.slot_id) return setRescheduling(null);
+  const handleReschedule = async (booking: Booking, target: Appointment) => {
     try {
-      const { error } = await supabase.from('bookings').update({ slot_id: newSlotId }).eq('id', booking.id);
+      const message = withAppointment(booking.message, target);
+      const { error } = await supabase.from('bookings').update({ slot_id: target.slot_id, message }).eq('id', booking.id);
       if (error) throw error;
-      const after = bookings.map((b) => (b.id === booking.id ? { ...b, slot_id: newSlotId } : b));
-      await syncSlot(booking.slot_id, after, booking.status === 'confirmed');
-      await syncSlot(newSlotId, after, false);
       setRescheduling(null);
       toast.success('Booking moved. Let the client know the new time.');
       loadData();
@@ -265,7 +294,6 @@ const AppointmentManagement = () => {
     try {
       const { error } = await supabase.from('bookings').delete().eq('id', booking.id);
       if (error) throw error;
-      await syncSlot(booking.slot_id, bookings.filter((b) => b.id !== booking.id), booking.status === 'confirmed');
       toast.success('Booking deleted');
       loadData();
     } catch {
@@ -276,25 +304,30 @@ const AppointmentManagement = () => {
   const statusColor = (status: string) =>
     status === 'confirmed' ? ('default' as const) : status === 'cancelled' ? ('destructive' as const) : ('secondary' as const);
 
-  // Open future slots a booking can be moved to: available, and not already taken.
-  const moveTargets = (booking: Booking) =>
-    slots.filter(
-      (s) =>
-        s.id !== booking.slot_id &&
-        s.is_available &&
-        !isPast(s) &&
-        !(activeBySlot.get(s.id) || []).length
-    );
+  // Free times a booking can move to: same length, inside open windows, clear of other bookings and the buffer.
+  const moveTargets = (booking: Booking) => {
+    const windows = slots.filter((s) => s.is_available && !isPast(s));
+    const busy = bookings
+      .filter((b) => b.id !== booking.id && ACTIVE.has(b.status))
+      .map(intervalOf)
+      .filter((x): x is Appointment => !!x);
+    const length = bookingMinutes(booking.message, slotById.get(booking.slot_id));
+    return generateAppointments(windows, busy, { duration: length, buffer, notBefore: Date.now() }).slice(0, 200);
+  };
 
-  const bySlotTime = (a: Booking, b: Booking) =>
-    (a.appointment_slots ? slotInstants(a.appointment_slots).start.getTime() : 0) -
-    (b.appointment_slots ? slotInstants(b.appointment_slots).start.getTime() : 0);
+  const startOf = (b: Booking) => {
+    const i = intervalOf(b);
+    return i ? slotInstants(i).start.getTime() : 0;
+  };
   const upcoming = bookings
-    .filter((b) => ACTIVE.has(b.status) && b.appointment_slots && !isPast(b.appointment_slots))
-    .sort(bySlotTime);
+    .filter((b) => {
+      const i = intervalOf(b);
+      return ACTIVE.has(b.status) && i && !isPast(i);
+    })
+    .sort((a, b) => startOf(a) - startOf(b));
   const history = bookings.filter((b) => !upcoming.includes(b));
   const pendingCount = upcoming.filter((b) => b.status === 'pending').length;
-  const conflictCount = [...activeBySlot.values()].filter((l) => l.length > 1).length;
+  const conflictCount = upcoming.filter((b) => overlapping.has(b.id)).length;
 
   const visibleSlots = slots.filter((s) => showPastSlots || !isPast(s));
   const slotDays = useMemo(() => {
@@ -309,7 +342,9 @@ const AppointmentManagement = () => {
 
   const BookingCard = ({ booking }: { booking: Booking }) => {
     const { service, ref, details } = unpackMessage(booking.message);
-    const conflict = ACTIVE.has(booking.status) && (activeBySlot.get(booking.slot_id) || []).length > 1;
+    const conflict = ACTIVE.has(booking.status) && overlapping.has(booking.id);
+    const appt = intervalOf(booking);
+    const targets = rescheduling === booking.id ? moveTargets(booking) : [];
     return (
       <div className={`p-4 rounded-lg border bg-card space-y-2 ${conflict ? 'border-destructive' : ''}`}>
         <div className="flex items-start justify-between flex-wrap gap-2">
@@ -323,9 +358,9 @@ const AppointmentManagement = () => {
               )}
               {ref && <span className="font-mono text-xs text-muted-foreground">{ref}</span>}
             </div>
-            {booking.appointment_slots && (
+            {appt && (
               <p className="text-sm font-medium flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5" /> {slotLabel(booking.appointment_slots)} GMT
+                <Calendar className="w-3.5 h-3.5" /> {slotLabel(appt)} GMT · {toMin(appt.end_time) - toMin(appt.start_time)} min
               </p>
             )}
             {service && <p className="text-sm text-primary">{service}</p>}
@@ -360,15 +395,15 @@ const AppointmentManagement = () => {
         {rescheduling === booking.id && (
           <div className="flex items-center gap-2 flex-wrap p-2 rounded bg-muted/40">
             <span className="text-sm">Move to:</span>
-            {moveTargets(booking).length ? (
-              <Select onValueChange={(v) => handleReschedule(booking, v)}>
+            {targets.length ? (
+              <Select onValueChange={(v) => handleReschedule(booking, targets[Number(v)])}>
                 <SelectTrigger className="w-64 h-8">
                   <SelectValue placeholder="Choose an open time" />
                 </SelectTrigger>
                 <SelectContent>
-                  {moveTargets(booking).map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {slotLabel(s)}
+                  {targets.map((t, i) => (
+                    <SelectItem key={`${t.slot_date} ${t.start_time}`} value={String(i)}>
+                      {slotLabel(t)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -462,9 +497,9 @@ const AppointmentManagement = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CalendarPlus className="w-5 h-5" />
-            Add available times
+            Add custom availability windows
           </CardTitle>
-          <p className="text-sm text-muted-foreground">Times are in GMT (Accra). Visitors abroad see them converted to their own time. Make each time at least as long as the longest service you want offered in it.</p>
+          <p className="text-sm text-muted-foreground">Your weekly working hours (in Booking services) are added automatically. Use this for extra or unusual hours. Each window is split into appointments of the chosen service's length plus your buffer. Times are GMT (Accra).</p>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="space-y-2">
@@ -531,10 +566,10 @@ const AppointmentManagement = () => {
 
           <div className="flex items-center justify-between pt-2 border-t gap-2">
             <p className="text-sm text-muted-foreground">
-              {createCount > 0 ? `Up to ${createCount} slot(s). Past times and clashes are skipped.` : 'Select days and times'}
+              {createCount > 0 ? `Up to ${createCount} window(s). Past times and clashes are skipped.` : 'Select days and times'}
             </p>
             <Button onClick={handleBulkAdd} disabled={busy || !selectedDays.length || !timeSlots.length || timeProblems.length > 0}>
-              <CalendarPlus className="w-4 h-4 mr-1" /> Create slots
+              <CalendarPlus className="w-4 h-4 mr-1" /> Create windows
             </Button>
           </div>
         </CardContent>
@@ -544,7 +579,7 @@ const AppointmentManagement = () => {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between flex-wrap gap-2">
-            <span>Your times ({visibleSlots.length})</span>
+            <span>Availability windows ({visibleSlots.length})</span>
             <Button variant="ghost" size="sm" onClick={() => setShowPastSlots((v) => !v)}>
               {showPastSlots ? 'Hide past' : 'Show past'}
             </Button>
@@ -590,8 +625,14 @@ const AppointmentManagement = () => {
                             <Clock className="w-3 h-3" /> {slot.start_time.slice(0, 5)} – {slot.end_time.slice(0, 5)}
                           </p>
                           {taken.length > 0 && (
-                            <p className={`text-xs ${taken.length > 1 ? 'text-destructive' : 'text-primary'}`}>
-                              {taken.length > 1 ? `${taken.length} bookings!` : `Booked: ${taken[0].name}`}
+                            <p className={`text-xs ${taken.some((b) => overlapping.has(b.id)) ? 'text-destructive' : 'text-primary'}`}>
+                              Booked:{' '}
+                              {taken
+                                .map((b) => intervalOf(b))
+                                .filter(Boolean)
+                                .map((i) => i!.start_time.slice(0, 5))
+                                .sort()
+                                .join(', ')}
                             </p>
                           )}
                         </div>
