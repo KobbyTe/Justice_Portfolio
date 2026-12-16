@@ -4,7 +4,6 @@ import { useRateLimit } from '@/hooks/useRateLimit';
 import { supabase } from '@/integrations/supabase/client';
 import { loadOpenSlots, type PublicSlot } from '@/lib/slotStore';
 import {
-  BOOKING_SERVICES,
   MIN_NOTICE_HOURS,
   OWNER_TZ,
   OWNER_TZ_LABEL,
@@ -19,11 +18,25 @@ import {
   rememberTaken,
   shortZoneName,
   slotInstants,
-  slotMinutes,
   takenInThisBrowser,
   visitorDiffersFromOwner,
   visitorTimeZone,
+  type SlotTimes,
 } from '@/lib/booking';
+import {
+  DEFAULT_CONFIG,
+  PATHWAYS,
+  appointmentFor,
+  loadBookingConfig,
+  pathwayById,
+  priceLabel,
+  slotFitsPathway,
+  type BookingConfig,
+  type Currency,
+  type Field,
+  type PathwayDef,
+} from '@/lib/bookingConfig';
+import { divisionIcon } from '@/lib/divisionIcon';
 import SEO from '@/components/SEO';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
@@ -31,48 +44,51 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
-import { Calendar, Clock, CheckCircle2, ArrowLeft, Globe, Loader2, Mail, MessageCircle, RefreshCw } from 'lucide-react';
+import { Calendar, Clock, CheckCircle2, ArrowLeft, Globe, Loader2, Mail, MessageCircle, RefreshCw, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 
-type Step = 'service' | 'time' | 'form' | 'success';
+type Step = 'pathway' | 'details' | 'time' | 'success';
 const STEPS: { key: Step; label: string }[] = [
-  { key: 'service', label: 'Service' },
+  { key: 'pathway', label: 'Service' },
+  { key: 'details', label: 'Details' },
   { key: 'time', label: 'Date & time' },
-  { key: 'form', label: 'Your details' },
 ];
 
-const CONTACT_EMAIL = 'kwabenatekyi19@gmail.com';
-const CONTACT_WHATSAPP = '233536987839';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
-// Accept common Ghanaian and international formats; keep it to digits, spaces, +, -, ( ).
 const cleanPhone = (s: string) => s.replace(/[^\d+\-() ]/g, '').slice(0, 30);
+const selectClass =
+  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+type Answers = Record<string, string | string[]>;
+type Contact = { name: string; email: string; phone: string; website: string };
+
+const answerText = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join(', ') : (v || '').trim());
 
 const Booking = () => {
   const [params] = useSearchParams();
+  const [cfg, setCfg] = useState<BookingConfig>(DEFAULT_CONFIG);
   const [slots, setSlots] = useState<PublicSlot[]>([]);
   const [loading, setLoading] = useState(true);
-  const [service, setService] = useState<string | null>(() => {
-    const s = params.get('service');
-    return s && (BOOKING_SERVICES as readonly string[]).includes(s) ? s : null;
-  });
+  const [currency, setCurrency] = useState<Currency>(() => (visitorTimeZone() === OWNER_TZ ? 'GHS' : 'USD'));
+  const [pathway, setPathway] = useState<PathwayDef | null>(() => pathwayById(params.get('service')));
+  const [step, setStep] = useState<Step>(() => (pathwayById(params.get('service')) ? 'details' : 'pathway'));
+  const [answers, setAnswers] = useState<Answers>(() => (params.get('type') ? { type: params.get('type')! } : {}));
+  const [contact, setContact] = useState<Contact>({ name: '', email: '', phone: '', website: '' });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [selectedSlot, setSelectedSlot] = useState<PublicSlot | null>(null);
-  const [step, setStep] = useState<Step>(() => (service ? 'time' : 'service'));
+  const [chosen, setChosen] = useState<PublicSlot | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState({ name: '', email: '', phone: '', message: '', website: '' });
-  const [booked, setBooked] = useState<{ ref: string; slot: PublicSlot; service: string; name: string } | null>(null);
+  const [booked, setBooked] = useState<{ ref: string; appt: SlotTimes; pathway: PathwayDef; summary: string; name: string } | null>(null);
   const { checkRateLimit } = useRateLimit(10000, 3, 300000);
   const topRef = useRef<HTMLDivElement>(null);
-
   const visitorTz = visitorTimeZone();
 
-  const loadSlots = async () => {
+  const loadAll = async () => {
     setLoading(true);
     try {
-      const all = await loadOpenSlots();
+      const [config, all] = await Promise.all([loadBookingConfig(), loadOpenSlots()]);
       const taken = takenInThisBrowser();
+      setCfg(config);
       setSlots(
         all
           .filter((s) => isBookable(s) && !taken.has(s.id))
@@ -84,158 +100,294 @@ const Booking = () => {
   };
 
   useEffect(() => {
-    loadSlots();
+    loadAll();
   }, []);
 
   useEffect(() => {
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [step]);
 
-  // Group by the day as Justice sees it (Accra), which is how slots are stored.
+  const settings = pathway ? cfg.pathways[pathway.id] : null;
+  const enabledPathways = PATHWAYS.filter((p) => cfg.pathways[p.id].enabled);
+
+  // Open times this pathway can use: right days and hours, and long enough.
+  const pathwaySlots = useMemo(
+    () => (settings ? slots.filter((s) => slotFitsPathway(s, settings)) : []),
+    [slots, settings]
+  );
   const days = useMemo(() => {
     const map = new Map<string, PublicSlot[]>();
-    for (const s of slots) {
-      const list = map.get(s.slot_date) || [];
-      list.push(s);
-      map.set(s.slot_date, list);
-    }
+    for (const s of pathwaySlots) map.set(s.slot_date, [...(map.get(s.slot_date) || []), s]);
     return [...map.entries()];
-  }, [slots]);
+  }, [pathwaySlots]);
 
-  // Pick the first day automatically so times show straight away.
   useEffect(() => {
-    if (!days.length) {
-      setSelectedDate(null);
-      return;
-    }
-    if (!selectedDate || !days.some(([d]) => d === selectedDate)) setSelectedDate(days[0][0]);
+    if (!days.length) setSelectedDate(null);
+    else if (!selectedDate || !days.some(([d]) => d === selectedDate)) setSelectedDate(days[0][0]);
   }, [days]);
 
   const slotsForDate = days.find(([d]) => d === selectedDate)?.[1] || [];
-  const showLocal = slots.length > 0 && visitorDiffersFromOwner(slotInstants(slots[0]).start);
+  const showLocal = pathwaySlots.length > 0 && visitorDiffersFromOwner(slotInstants(pathwaySlots[0]).start);
 
-  const timeLabel = (s: PublicSlot, tz: string) => {
+  const timeLabel = (s: SlotTimes, tz: string) => {
     const { start, end } = slotInstants(s);
     return `${formatTime(start, tz)} – ${formatTime(end, tz)}`;
   };
 
-  const eventTitle = (svc: string) => `${svc} with Justice Ansah`;
+  const setAnswer = (key: string, value: string | string[]) => setAnswers((a) => ({ ...a, [key]: value }));
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmitting || !selectedSlot || !service) return;
+  const choosePathway = (p: PathwayDef) => {
+    if (pathway?.id !== p.id) setAnswers({});
+    setPathway(p);
+    setStep('details');
+  };
 
-    // Bots fill in the hidden "website" field; people never see it.
-    if (formData.website) {
+  // ---------- details step ----------
+  const validateDetails = () => {
+    if (!pathway) return false;
+    for (const f of pathway.fields) {
+      if (!f.required) continue;
+      const v = answers[f.key];
+      if (!answerText(v)) {
+        toast.error(`Please fill in: ${f.label}`);
+        document.getElementById(`f-${f.key}`)?.focus();
+        return false;
+      }
+      if (f.type === 'number' && !(Number(v) >= 1)) {
+        toast.error(`${f.label} must be at least 1`);
+        return false;
+      }
+    }
+    if (!contact.name.trim()) return toast.error('Please enter your name'), false;
+    if (!EMAIL_RE.test(contact.email.trim())) return toast.error('Please enter a valid email address'), false;
+    if (cleanPhone(contact.phone).replace(/\D/g, '').length < 7) return toast.error('Please enter your WhatsApp number'), false;
+    return true;
+  };
+
+  const answerLines = (): [string, string][] => {
+    if (!pathway || !settings) return [];
+    const lines: [string, string][] = pathway.fields.map((f) => [
+      f.label,
+      f.type === 'budget' && answerText(answers[f.key]) ? `${answerText(answers[f.key])}` : answerText(answers[f.key]),
+    ]);
+    lines.push(['Appointment length', `${settings.duration} min`]);
+    lines.push(['Price shown', priceLabel(settings, currency)]);
+    return lines;
+  };
+
+  // ---------- submit ----------
+  const submit = async (slot: PublicSlot) => {
+    if (isSubmitting || !pathway || !settings) return;
+    if (contact.website) {
       setStep('success');
       return;
     }
-
-    const name = formData.name.trim();
-    const email = formData.email.trim().toLowerCase();
-    const phone = cleanPhone(formData.phone).trim();
-    const details = formData.message.trim();
-
-    if (!name) return toast.error('Please enter your name');
-    if (!EMAIL_RE.test(email)) return toast.error('Please enter a valid email address');
-    if (!phone || phone.replace(/\D/g, '').length < 7) return toast.error('Please enter your WhatsApp number');
-    if (details.length < 10) return toast.error('Please tell me a little about what you need (a sentence or two)');
-
-    // The slot may have passed while the visitor was filling in the form.
-    if (!isBookable(selectedSlot)) {
+    if (!isBookable(slot)) {
       toast.error(`That time is now less than ${MIN_NOTICE_HOURS} hours away. Please choose another.`);
-      setSelectedSlot(null);
-      setStep('time');
-      loadSlots();
+      loadAll();
       return;
     }
-
     const { allowed, message } = checkRateLimit();
     if (!allowed) return toast.error(message);
 
     setIsSubmitting(true);
     const ref = makeBookingRef();
-    const packed = packMessage(service, ref, details);
+    const name = contact.name.trim();
+    const email = contact.email.trim().toLowerCase();
+    const phone = cleanPhone(contact.phone).trim();
+    const service = pathway.id === 'ai' && answerText(answers.type) ? `${pathway.name} (${answerText(answers.type)})` : pathway.name;
+    const packed = packMessage(service, ref, answerLines());
+    const appt = appointmentFor(slot, settings);
+
     try {
-      const { error } = await supabase.from('bookings').insert([
-        { slot_id: selectedSlot.id, name, email, phone, message: packed },
-      ]);
+      const { error } = await supabase.from('bookings').insert([{ slot_id: slot.id, name, email, phone, message: packed }]);
       if (error) throw error;
+      rememberTaken(slot.id);
 
-      rememberTaken(selectedSlot.id);
-      const { start } = slotInstants(selectedSlot);
-      const when = `${formatDay(start, OWNER_TZ)} ${formatTime(start, OWNER_TZ)} GMT`;
+      const start = slotInstants(appt).start;
+      const when = `${formatDay(start, OWNER_TZ, true)}, ${timeLabel(appt, OWNER_TZ)} GMT`;
 
-      // Alert Justice (push notification to the admin's devices).
       import('@/utils/notifications')
-        .then(({ sendNotification }) => sendNotification('New booking', `${name}: ${service}, ${when} (${ref})`, '/kyema'))
+        .then(({ sendNotification }) => sendNotification(`New booking: ${pathway.name}`, `${name}, ${when} (${ref})`, '/kyema'))
         .catch(() => {});
 
-      // Add it to Justice's Google Calendar and invite the client, in Accra time.
       supabase.functions
         .invoke('create-booking-event', {
-          body: {
-            slot_date: selectedSlot.slot_date,
-            start_time: selectedSlot.start_time,
-            end_time: selectedSlot.end_time,
-            name,
-            email,
-            phone,
-            message: packed,
-            timeZone: OWNER_TZ,
-          },
+          body: { slot_date: appt.slot_date, start_time: appt.start_time, end_time: appt.end_time, name, email, phone, message: packed, timeZone: OWNER_TZ },
         })
-        .then(({ error: calErr }) => {
-          if (calErr) console.error('Calendar sync failed:', calErr);
-        });
+        .then(({ error: calErr }) => calErr && console.error('Calendar sync failed:', calErr));
 
-      setBooked({ ref, slot: selectedSlot, service, name });
+      // The notification text from the spec, so the client can send it on in one tap.
+      const summary = [
+        'NEW WEBSITE BOOKING',
+        '',
+        `Reference: ${ref}`,
+        `Client: ${name}`,
+        `Service: ${service}`,
+        `Date: ${formatDay(start, OWNER_TZ, true)}`,
+        `Time: ${timeLabel(appt, OWNER_TZ)} GMT (Accra time)`,
+        `Email: ${email}`,
+        `Phone: ${phone}`,
+      ].join('\n');
+
+      setBooked({ ref, appt, pathway, summary, name });
       setStep('success');
-    } catch (error: any) {
-      toast.error(`Sorry, the booking didn't go through: ${error?.message || 'please try again'}`);
+    } catch (e: any) {
+      toast.error(`Sorry, the booking didn't go through: ${e?.message || 'please try again'}`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const resetBooking = () => {
-    setSelectedSlot(null);
-    setService(null);
+  const reset = () => {
+    setChosen(null);
+    setPathway(null);
+    setAnswers({});
     setBooked(null);
-    setFormData({ name: '', email: '', phone: '', message: '', website: '' });
-    setStep('service');
-    loadSlots();
+    setStep('pathway');
+    loadAll();
+  };
+
+  // ---------- field renderer ----------
+  const renderField = (f: Field) => {
+    const id = `f-${f.key}`;
+    const v = answers[f.key];
+    const label = (
+      <label htmlFor={id} className="text-sm font-medium mb-1.5 block">
+        {f.label}
+        {f.required && ' *'}
+      </label>
+    );
+    let control: JSX.Element;
+    switch (f.type) {
+      case 'select':
+        control = (
+          <select id={id} className={selectClass} value={(v as string) || ''} onChange={(e) => setAnswer(f.key, e.target.value)}>
+            <option value="">Choose…</option>
+            {f.options!.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        );
+        break;
+      case 'budget':
+        control = (
+          <select id={id} className={selectClass} value={(v as string) || ''} onChange={(e) => setAnswer(f.key, e.target.value)}>
+            <option value="">Choose a range…</option>
+            {cfg.budgets[currency].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        );
+        break;
+      case 'radio':
+        control = (
+          <div id={id} role="radiogroup" className="flex flex-wrap gap-2" tabIndex={-1}>
+            {f.options!.map((o) => (
+              <button
+                key={o}
+                type="button"
+                role="radio"
+                aria-checked={v === o}
+                onClick={() => setAnswer(f.key, o)}
+                className={`px-3 py-2 rounded-lg border text-sm transition-colors ${
+                  v === o ? 'bg-primary text-primary-foreground border-primary' : 'bg-card hover:border-primary'
+                }`}
+              >
+                {o}
+              </button>
+            ))}
+          </div>
+        );
+        break;
+      case 'chips': {
+        const list = (v as string[]) || [];
+        control = (
+          <div id={id} className="flex flex-wrap gap-2" tabIndex={-1}>
+            {f.options!.map((o) => {
+              const on = list.includes(o);
+              return (
+                <button
+                  key={o}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setAnswer(f.key, on ? list.filter((x) => x !== o) : [...list, o])}
+                  className={`px-3 py-1.5 rounded-full border text-sm transition-colors ${
+                    on ? 'bg-primary text-primary-foreground border-primary' : 'bg-card hover:border-primary'
+                  }`}
+                >
+                  {o}
+                </button>
+              );
+            })}
+          </div>
+        );
+        break;
+      }
+      case 'textarea':
+        control = (
+          <>
+            <Textarea id={id} rows={3} maxLength={f.max} placeholder={f.placeholder} value={(v as string) || ''} onChange={(e) => setAnswer(f.key, e.target.value)} />
+            {f.max && <p className="text-[11px] text-muted-foreground text-right mt-1">{((v as string) || '').length}/{f.max}</p>}
+          </>
+        );
+        break;
+      case 'number':
+        control = (
+          <Input id={id} type="number" inputMode="numeric" min={1} max={1000} className="w-32" placeholder={f.placeholder} value={(v as string) || ''} onChange={(e) => setAnswer(f.key, e.target.value.replace(/\D/g, '').slice(0, 4))} />
+        );
+        break;
+      default:
+        control = <Input id={id} maxLength={f.max} placeholder={f.placeholder} value={(v as string) || ''} onChange={(e) => setAnswer(f.key, e.target.value)} />;
+    }
+    return (
+      <div key={f.key}>
+        {label}
+        {control}
+        {f.help && <p className="text-xs text-muted-foreground mt-1">{f.help}</p>}
+      </div>
+    );
   };
 
   const stepIndex = STEPS.findIndex((s) => s.key === step);
+  const CurrencyToggle = () => (
+    <div className="inline-flex rounded-lg border p-0.5 text-xs" role="group" aria-label="Currency">
+      {(['GHS', 'USD'] as Currency[]).map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => setCurrency(c)}
+          aria-pressed={currency === c}
+          className={`px-2.5 py-1 rounded-md ${currency === c ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
+        >
+          {c}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-background">
       <SEO
-        title="Book a Consultation"
-        description="Book a consultation or training session with Justice Ansah: AI tuition, AI business consulting, technology, creative product and STEM training."
+        title="Book a Service"
+        description="Book creative product development, technology and engineering, AI training and consulting, or STEM education with Justice Ansah."
         url="/booking"
       />
       <Navigation />
       <main className="pt-24 pb-16 px-4">
         <div ref={topRef} className="max-w-2xl mx-auto scroll-mt-24">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center mb-8">
-            <h1 className="text-3xl sm:text-4xl font-bold mb-3">Book a Consultation</h1>
-            <p className="text-muted-foreground">Choose a service, pick a time that suits you, and tell me what you need.</p>
+            <h1 className="text-3xl sm:text-4xl font-bold mb-3">Book a Service</h1>
+            <p className="text-muted-foreground">Choose what you need, tell me about it, and pick a time.</p>
           </motion.div>
 
-          {/* Progress */}
           {step !== 'success' && (
             <ol className="flex items-center justify-center gap-2 sm:gap-4 mb-8 text-xs sm:text-sm" aria-label="Booking steps">
               {STEPS.map((s, i) => (
                 <li key={s.key} className="flex items-center gap-2">
                   <span
                     className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold ${
-                      i < stepIndex
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : i === stepIndex
-                          ? 'border-primary text-primary'
-                          : 'border-border text-muted-foreground'
+                      i < stepIndex ? 'bg-primary text-primary-foreground border-primary' : i === stepIndex ? 'border-primary text-primary' : 'border-border text-muted-foreground'
                     }`}
                     aria-current={i === stepIndex ? 'step' : undefined}
                   >
@@ -249,46 +401,124 @@ const Booking = () => {
           )}
 
           <AnimatePresence mode="wait">
-            {/* Step 1: service */}
-            {step === 'service' && (
-              <motion.div key="service" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                <h2 className="text-lg font-semibold mb-3">What would you like to book?</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {BOOKING_SERVICES.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => {
-                        setService(s);
-                        setStep('time');
-                      }}
-                      className={`p-4 rounded-xl border bg-card text-left hover:border-primary hover:shadow-md transition-all ${
-                        service === s ? 'border-primary' : ''
-                      }`}
-                    >
-                      <span className="font-medium text-sm">{s}</span>
-                    </button>
-                  ))}
+            {/* 1. Pathway */}
+            {step === 'pathway' && (
+              <motion.div key="pathway" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                <div className="flex items-center justify-between mb-3 gap-2">
+                  <h2 className="text-lg font-semibold">What do you need?</h2>
+                  <CurrencyToggle />
                 </div>
+                {loading ? (
+                  <div className="py-16 flex justify-center text-muted-foreground">
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {enabledPathways.map((p) => {
+                      const Icon = divisionIcon(p.icon);
+                      const s = cfg.pathways[p.id];
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => choosePathway(p)}
+                          className="p-4 rounded-xl border bg-card text-left hover:border-primary hover:shadow-md transition-all flex flex-col gap-2"
+                        >
+                          <Icon className="w-6 h-6 text-primary" aria-hidden="true" />
+                          <span className="font-semibold text-sm">{p.name}</span>
+                          <span className="text-xs text-muted-foreground">{p.short}</span>
+                          <span className="text-xs mt-auto pt-2 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" /> {s.duration} min
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-foreground">
+                              <Tag className="w-3 h-3" /> {priceLabel(s, currency)}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </motion.div>
             )}
 
-            {/* Step 2: date and time */}
-            {step === 'time' && (
+            {/* 2. Details */}
+            {step === 'details' && pathway && settings && (
+              <motion.div key="details" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                <div className="flex items-center justify-between mb-4 gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => setStep('pathway')}>
+                    <ArrowLeft className="w-4 h-4 mr-1" /> Change service
+                  </Button>
+                  <CurrencyToggle />
+                </div>
+                <Card className="mb-5">
+                  <CardContent className="py-4 text-sm space-y-1">
+                    <p className="font-semibold">{pathway.name}</p>
+                    <p className="text-muted-foreground flex flex-wrap gap-x-4">
+                      <span>{settings.duration}-minute consultation</span>
+                      <span>{priceLabel(settings, currency)}</span>
+                    </p>
+                    {settings.price.note && <p className="text-xs text-muted-foreground">{settings.price.note}</p>}
+                  </CardContent>
+                </Card>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (validateDetails()) setStep('time');
+                  }}
+                  className="space-y-5"
+                  noValidate
+                >
+                  {pathway.fields.map(renderField)}
+
+                  <div className="pt-2 border-t space-y-4">
+                    <h3 className="text-sm font-semibold pt-3">Your contact details</h3>
+                    <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+                      <label>
+                        Website
+                        <input tabIndex={-1} autoComplete="off" value={contact.website} onChange={(e) => setContact((c) => ({ ...c, website: e.target.value }))} />
+                      </label>
+                    </div>
+                    <div>
+                      <label htmlFor="c-name" className="text-sm font-medium mb-1.5 block">Name *</label>
+                      <Input id="c-name" autoComplete="name" maxLength={100} placeholder="Your full name" value={contact.name} onChange={(e) => setContact((c) => ({ ...c, name: e.target.value }))} />
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="c-email" className="text-sm font-medium mb-1.5 block">Email *</label>
+                        <Input id="c-email" type="email" inputMode="email" autoComplete="email" maxLength={255} placeholder="you@example.com" value={contact.email} onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))} />
+                      </div>
+                      <div>
+                        <label htmlFor="c-phone" className="text-sm font-medium mb-1.5 block">WhatsApp number *</label>
+                        <Input id="c-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} placeholder="+233 24 123 4567" value={contact.phone} onChange={(e) => setContact((c) => ({ ...c, phone: cleanPhone(e.target.value) }))} />
+                      </div>
+                    </div>
+                  </div>
+                  <Button type="submit" size="lg" className="w-full">
+                    Next: choose a date and time
+                  </Button>
+                </form>
+              </motion.div>
+            )}
+
+            {/* 3. Time */}
+            {step === 'time' && pathway && settings && (
               <motion.div key="time" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
                 <div className="flex items-center justify-between mb-4 gap-2">
-                  <Button variant="ghost" size="sm" onClick={() => setStep('service')}>
-                    <ArrowLeft className="w-4 h-4 mr-1" /> {service}
+                  <Button variant="ghost" size="sm" onClick={() => setStep('details')}>
+                    <ArrowLeft className="w-4 h-4 mr-1" /> Back to details
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={loadSlots} disabled={loading} aria-label="Refresh available times">
+                  <Button variant="ghost" size="sm" onClick={loadAll} disabled={loading} aria-label="Refresh available times">
                     <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                   </Button>
                 </div>
-
+                <p className="text-sm font-semibold mb-1">{pathway.name}</p>
                 <p className="flex items-start gap-2 text-xs text-muted-foreground mb-4">
                   <Globe className="w-4 h-4 shrink-0" />
                   <span>
-                    Times are in {OWNER_TZ_LABEL}.
+                    {settings.duration}-minute appointment. Times are in {OWNER_TZ_LABEL}.
                     {showLocal && ` Your local time (${shortZoneName(visitorTz, new Date())}) is shown underneath.`}
                   </span>
                 </p>
@@ -300,19 +530,15 @@ const Booking = () => {
                 ) : days.length === 0 ? (
                   <Card>
                     <CardContent className="py-10 text-center space-y-4">
-                      <p className="text-muted-foreground">There are no open times right now.</p>
+                      <p className="text-muted-foreground">There are no open times for this service right now.</p>
                       <div className="flex flex-col sm:flex-row gap-2 justify-center">
                         <Button asChild variant="outline">
-                          <a
-                            href={`https://wa.me/${CONTACT_WHATSAPP}?text=${encodeURIComponent(`Hi Justice, I'd like to book: ${service}. When are you available?`)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
+                          <a href={`https://wa.me/${settings.notifyWhatsApp}?text=${encodeURIComponent(`Hi Justice, I'd like to book: ${pathway.name}. When are you available?`)}`} target="_blank" rel="noopener noreferrer">
                             <MessageCircle className="w-4 h-4 mr-2" /> Ask on WhatsApp
                           </a>
                         </Button>
                         <Button asChild variant="outline">
-                          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Booking request: ${service}`)}`}>
+                          <a href={`mailto:${settings.notifyEmail}?subject=${encodeURIComponent(`Booking request: ${pathway.name}`)}`}>
                             <Mail className="w-4 h-4 mr-2" /> Email me
                           </a>
                         </Button>
@@ -321,11 +547,11 @@ const Booking = () => {
                   </Card>
                 ) : (
                   <>
-                    {/* Days */}
                     <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 snap-x" role="listbox" aria-label="Available days">
                       {days.map(([date, list]) => {
                         const d = slotInstants(list[0]).start;
                         const active = date === selectedDate;
+                        const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { timeZone: OWNER_TZ, ...o }).format(d);
                         return (
                           <button
                             key={date}
@@ -333,213 +559,120 @@ const Booking = () => {
                             role="option"
                             aria-selected={active}
                             onClick={() => setSelectedDate(date)}
-                            className={`snap-start shrink-0 w-20 p-3 rounded-xl border text-center transition-all ${
-                              active ? 'bg-primary text-primary-foreground border-primary shadow-md' : 'bg-card hover:border-primary'
-                            }`}
+                            className={`snap-start shrink-0 w-20 p-3 rounded-xl border text-center transition-all ${active ? 'bg-primary text-primary-foreground border-primary shadow-md' : 'bg-card hover:border-primary'}`}
                           >
-                            <p className="text-[11px] uppercase tracking-wide opacity-80">
-                              {new Intl.DateTimeFormat(undefined, { timeZone: OWNER_TZ, weekday: 'short' }).format(d)}
-                            </p>
-                            <p className="text-xl font-bold leading-tight">
-                              {new Intl.DateTimeFormat(undefined, { timeZone: OWNER_TZ, day: 'numeric' }).format(d)}
-                            </p>
-                            <p className="text-[11px] opacity-80">
-                              {new Intl.DateTimeFormat(undefined, { timeZone: OWNER_TZ, month: 'short' }).format(d)}
-                            </p>
+                            <p className="text-[11px] uppercase tracking-wide opacity-80">{part({ weekday: 'short' })}</p>
+                            <p className="text-xl font-bold leading-tight">{part({ day: 'numeric' })}</p>
+                            <p className="text-[11px] opacity-80">{part({ month: 'short' })}</p>
                             <p className="text-[10px] mt-1 opacity-70">{list.length} open</p>
                           </button>
                         );
                       })}
                     </div>
-
-                    {/* Times */}
-                    {selectedDate && (
+                    {selectedDate && slotsForDate.length > 0 && (
                       <>
-                        <h2 className="text-base font-semibold mt-4 mb-3">
-                          {formatDay(slotInstants(slotsForDate[0]).start, OWNER_TZ, true)}
-                        </h2>
+                        <h2 className="text-base font-semibold mt-4 mb-3">{formatDay(slotInstants(slotsForDate[0]).start, OWNER_TZ, true)}</h2>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                          {slotsForDate.map((slot) => (
-                            <button
-                              key={slot.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedSlot(slot);
-                                setStep('form');
-                              }}
-                              className="p-3 rounded-xl border bg-card hover:border-primary hover:shadow-md transition-all text-center"
-                            >
-                              <p className="font-medium text-sm flex items-center justify-center gap-1.5">
-                                <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                                {timeLabel(slot, OWNER_TZ)}
-                              </p>
-                              {showLocal && <p className="text-[11px] text-muted-foreground mt-1">{timeLabel(slot, visitorTz)} your time</p>}
-                              <p className="text-[11px] text-muted-foreground">{slotMinutes(slot)} min</p>
-                            </button>
-                          ))}
+                          {slotsForDate.map((slot) => {
+                            const appt = appointmentFor(slot, settings);
+                            return (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                disabled={isSubmitting}
+                                aria-pressed={chosen?.id === slot.id}
+                                onClick={() => setChosen(slot)}
+                                className={`p-3 rounded-xl border transition-all text-center disabled:opacity-50 ${
+                                  chosen?.id === slot.id ? 'bg-primary text-primary-foreground border-primary shadow-md' : 'bg-card hover:border-primary hover:shadow-md'
+                                }`}
+                              >
+                                <p className="font-medium text-sm">{timeLabel(appt, OWNER_TZ)}</p>
+                                {showLocal && <p className="text-[11px] opacity-75 mt-1">{timeLabel(appt, visitorTz)} your time</p>}
+                              </button>
+                            );
+                          })}
                         </div>
                       </>
+                    )}
+                    {chosen && pathwaySlots.some((s) => s.id === chosen.id) && (
+                      <Card className="mt-5">
+                        <CardContent className="py-4 space-y-3">
+                          <div className="text-sm space-y-0.5">
+                            <p className="font-semibold">{pathway.name}</p>
+                            <p>
+                              {formatDay(slotInstants(chosen).start, OWNER_TZ, true)}, {timeLabel(appointmentFor(chosen, settings), OWNER_TZ)} GMT
+                            </p>
+                            <p className="text-muted-foreground">
+                              {contact.name.trim()} · {contact.email.trim()} · {priceLabel(settings, currency)}
+                            </p>
+                          </div>
+                          <Button className="w-full" size="lg" disabled={isSubmitting} onClick={() => submit(chosen)}>
+                            {isSubmitting ? (
+                              <>
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sending…
+                              </>
+                            ) : (
+                              'Request this booking'
+                            )}
+                          </Button>
+                          <p className="text-xs text-muted-foreground text-center">I'll confirm by email or WhatsApp.</p>
+                        </CardContent>
+                      </Card>
                     )}
                   </>
                 )}
               </motion.div>
             )}
 
-            {/* Step 3: details */}
-            {step === 'form' && selectedSlot && service && (
-              <motion.div key="form" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mb-4"
-                  onClick={() => {
-                    setStep('time');
-                    setSelectedSlot(null);
-                  }}
-                >
-                  <ArrowLeft className="w-4 h-4 mr-1" /> Change time
-                </Button>
-
-                <Card className="mb-5">
-                  <CardContent className="py-4 space-y-1.5 text-sm">
-                    <p className="font-semibold">{service}</p>
-                    <p className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-primary" />
-                      {formatDay(slotInstants(selectedSlot).start, OWNER_TZ, true)}
-                    </p>
-                    <p className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-primary" />
-                      {timeLabel(selectedSlot, OWNER_TZ)} GMT · {slotMinutes(selectedSlot)} min
-                    </p>
-                    {showLocal && (
-                      <p className="flex items-center gap-2 text-muted-foreground">
-                        <Globe className="w-4 h-4" />
-                        {formatDay(slotInstants(selectedSlot).start, visitorTz)}, {timeLabel(selectedSlot, visitorTz)} your time
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-
-                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                  {/* Honeypot: hidden from people, filled by bots */}
-                  <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
-                    <label>
-                      Website
-                      <input
-                        tabIndex={-1}
-                        autoComplete="off"
-                        value={formData.website}
-                        onChange={(e) => setFormData((p) => ({ ...p, website: e.target.value }))}
-                      />
-                    </label>
-                  </div>
-                  <div>
-                    <label htmlFor="b-name" className="text-sm font-medium mb-1 block">Name *</label>
-                    <Input id="b-name" autoComplete="name" value={formData.name} onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))} required placeholder="Your full name" maxLength={100} />
-                  </div>
-                  <div>
-                    <label htmlFor="b-email" className="text-sm font-medium mb-1 block">Email *</label>
-                    <Input id="b-email" type="email" autoComplete="email" inputMode="email" value={formData.email} onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))} required placeholder="you@example.com" maxLength={255} />
-                  </div>
-                  <div>
-                    <label htmlFor="b-phone" className="text-sm font-medium mb-1 block">WhatsApp number *</label>
-                    <Input id="b-phone" type="tel" autoComplete="tel" inputMode="tel" value={formData.phone} onChange={(e) => setFormData((p) => ({ ...p, phone: cleanPhone(e.target.value) }))} required placeholder="+233 24 123 4567" maxLength={30} />
-                  </div>
-                  <div>
-                    <label htmlFor="b-msg" className="text-sm font-medium mb-1 block">What do you need help with? *</label>
-                    <Textarea
-                      id="b-msg"
-                      value={formData.message}
-                      onChange={(e) => setFormData((p) => ({ ...p, message: e.target.value }))}
-                      placeholder="Describe your project, your goals, or what you'd like to learn."
-                      rows={4}
-                      maxLength={1500}
-                      required
-                    />
-                    <p className="text-[11px] text-muted-foreground text-right mt-1">{formData.message.length}/1500</p>
-                  </div>
-                  <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Booking...
-                      </>
-                    ) : (
-                      'Request this time'
-                    )}
-                  </Button>
-                  <p className="text-xs text-muted-foreground text-center">
-                    I'll confirm by email or WhatsApp. Your details are used only to arrange this session.
-                  </p>
-                </form>
-              </motion.div>
-            )}
-
-            {/* Step 4: done */}
+            {/* 4. Done */}
             {step === 'success' && (
               <motion.div key="success" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-8">
                 <CheckCircle2 className="w-16 h-16 text-primary mx-auto mb-4" />
                 <h2 className="text-2xl font-bold mb-2">Booking request received</h2>
                 {booked ? (
                   <>
-                    <p className="text-muted-foreground mb-6">
-                      Thanks, {booked.name.split(' ')[0]}. I'll confirm your session by email or WhatsApp.
-                    </p>
+                    <p className="text-muted-foreground mb-6">Thanks, {booked.name.split(' ')[0]}. I'll confirm by email or WhatsApp.</p>
                     <Card className="text-left mb-6">
                       <CardContent className="py-4 space-y-1.5 text-sm">
+                        <p><span className="text-muted-foreground">Reference:</span> <span className="font-mono font-semibold">{booked.ref}</span></p>
+                        <p><span className="text-muted-foreground">Service:</span> {booked.pathway.name}</p>
                         <p>
-                          <span className="text-muted-foreground">Reference:</span> <span className="font-mono font-semibold">{booked.ref}</span>
+                          <span className="text-muted-foreground">When:</span> {formatDay(slotInstants(booked.appt).start, OWNER_TZ, true)}, {timeLabel(booked.appt, OWNER_TZ)} GMT
                         </p>
-                        <p>
-                          <span className="text-muted-foreground">Service:</span> {booked.service}
-                        </p>
-                        <p>
-                          <span className="text-muted-foreground">When:</span> {formatDay(slotInstants(booked.slot).start, OWNER_TZ, true)},{' '}
-                          {timeLabel(booked.slot, OWNER_TZ)} GMT
-                        </p>
-                        {showLocal && (
+                        {visitorDiffersFromOwner(slotInstants(booked.appt).start) && (
                           <p className="text-muted-foreground">
-                            ({formatDay(slotInstants(booked.slot).start, visitorTz)}, {timeLabel(booked.slot, visitorTz)} your time)
+                            ({formatDay(slotInstants(booked.appt).start, visitorTz)}, {timeLabel(booked.appt, visitorTz)} your time)
                           </p>
+                        )}
+                        {cfg.pathways[booked.pathway.id].confirmationNote && (
+                          <p className="pt-2 whitespace-pre-line">{cfg.pathways[booked.pathway.id].confirmationNote}</p>
                         )}
                       </CardContent>
                     </Card>
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-6">
                       <Button asChild>
-                        <a
-                          href={googleCalendarUrl(booked.slot, eventTitle(booked.service), `Booking reference ${booked.ref}. Booked at justiceansah.com/booking`)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
+                        <a href={googleCalendarUrl(booked.appt, `${booked.pathway.name} with Justice Ansah`, `Booking reference ${booked.ref}`)} target="_blank" rel="noopener noreferrer">
                           <Calendar className="w-4 h-4 mr-2" /> Add to Google Calendar
                         </a>
                       </Button>
                       <Button
                         variant="secondary"
-                        onClick={() =>
-                          downloadIcs(
-                            `booking-${booked.ref}.ics`,
-                            icsFile(booked.slot, booked.ref, eventTitle(booked.service), `Booking reference ${booked.ref}. Booked at justiceansah.com/booking`)
-                          )
-                        }
+                        onClick={() => downloadIcs(`booking-${booked.ref}.ics`, icsFile(booked.appt, booked.ref, `${booked.pathway.name} with Justice Ansah`, `Booking reference ${booked.ref}`))}
                       >
                         <Calendar className="w-4 h-4 mr-2" /> Apple / Outlook (.ics)
                       </Button>
                     </div>
                     <div className="text-sm text-muted-foreground mb-6 space-y-2">
-                      <p>Need to reschedule or cancel? Send me your reference:</p>
+                      <p>Send me your booking details now, or later to reschedule or cancel:</p>
                       <div className="flex flex-col sm:flex-row gap-2 justify-center">
                         <Button asChild variant="outline" size="sm">
-                          <a
-                            href={`https://wa.me/${CONTACT_WHATSAPP}?text=${encodeURIComponent(`Hi Justice, about my booking ${booked.ref}: I'd like to reschedule/cancel.`)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <MessageCircle className="w-4 h-4 mr-2" /> WhatsApp
+                          <a href={`https://wa.me/${cfg.pathways[booked.pathway.id].notifyWhatsApp}?text=${encodeURIComponent(booked.summary)}`} target="_blank" rel="noopener noreferrer">
+                            <MessageCircle className="w-4 h-4 mr-2" /> Send on WhatsApp
                           </a>
                         </Button>
                         <Button asChild variant="outline" size="sm">
-                          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Booking ${booked.ref}: reschedule or cancel`)}`}>
-                            <Mail className="w-4 h-4 mr-2" /> Email
+                          <a href={`mailto:${cfg.pathways[booked.pathway.id].notifyEmail}?subject=${encodeURIComponent(`Booking ${booked.ref}: ${booked.pathway.name}`)}&body=${encodeURIComponent(booked.summary)}`}>
+                            <Mail className="w-4 h-4 mr-2" /> Send by email
                           </a>
                         </Button>
                       </div>
@@ -548,9 +681,7 @@ const Booking = () => {
                 ) : (
                   <p className="text-muted-foreground mb-6">Thank you. I'll be in touch shortly.</p>
                 )}
-                <Button onClick={resetBooking} variant="ghost">
-                  Book another session
-                </Button>
+                <Button onClick={reset} variant="ghost">Book another service</Button>
               </motion.div>
             )}
           </AnimatePresence>
