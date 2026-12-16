@@ -22,6 +22,7 @@ const OPEN_SLOTS_URL = `${SUPABASE_URL}/storage/v1/object/public/portfolio-asset
 const RESEND_URL = "https://api.resend.com/emails";
 const TIME_ZONE = "Africa/Accra";
 const SITE = "https://justiceansah.com";
+const LOGO = `${SITE}/android-chrome-192x192.png`; // profile picture, shown at 56px (sharp on high-density screens)
 const WHATSAPP = "+233 59 998 4880";
 const WHATSAPP_LINK = "https://wa.me/233599984880";
 
@@ -123,9 +124,16 @@ function layout({ preheader, heading, intro, rows, extra = "", footerNote }) {
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7fa;padding:24px 12px;">
 <tr><td align="center">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e6ebf1;">
-    <tr><td style="background:#171d26;padding:24px 28px;">
-      <a href="${SITE}" style="text-decoration:none;font-family:Montserrat,Segoe UI,Helvetica,Arial,sans-serif;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:.3px;">Justice <span style="color:#0087e0;">Ansah</span></a>
-      <div style="color:#9aa6b5;font-size:12px;margin-top:4px;">Creative Technologist &amp; Innovation Specialist</div>
+    <tr><td style="background:#171d26;padding:20px 28px;">
+      <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+        <td style="width:56px;padding-right:14px;vertical-align:middle;">
+          <a href="${SITE}"><img src="${LOGO}" width="56" height="56" alt="Justice Ansah" style="display:block;width:56px;height:56px;border:0;border-radius:50%;"></a>
+        </td>
+        <td style="vertical-align:middle;">
+          <a href="${SITE}" style="text-decoration:none;font-family:Montserrat,Segoe UI,Helvetica,Arial,sans-serif;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:.3px;">Justice <span style="color:#0087e0;">Ansah</span></a>
+          <div style="color:#9aa6b5;font-size:12px;margin-top:4px;">Creative Technologist &amp; Innovation Specialist</div>
+        </td>
+      </tr></table>
     </td></tr>
     <tr><td style="height:4px;background:#0087e0;line-height:4px;font-size:0;">&nbsp;</td></tr>
     <tr><td style="padding:28px;">
