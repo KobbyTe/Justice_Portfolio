@@ -2,6 +2,8 @@ import { Button } from '@/components/ui/button';
 import { ExternalLink, Github } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { fadeUp } from '@/lib/motion';
+import { Link } from 'react-router-dom';
+import { projectStatus } from '@/data/projects';
 
 interface ProjectCardProps {
   title: string;
@@ -11,9 +13,11 @@ interface ProjectCardProps {
   projectUrl?: string;
   githubUrl?: string;
   technologies?: string[];
+  status?: string | null;
+  href?: string;
 }
 
-const ProjectCard = ({ title, category, image, description, projectUrl, githubUrl, technologies }: ProjectCardProps) => {
+const ProjectCard = ({ title, category, image, description, projectUrl, githubUrl, technologies, status, href }: ProjectCardProps) => {
   return (
     <motion.div
       variants={fadeUp}
@@ -27,6 +31,7 @@ const ProjectCard = ({ title, category, image, description, projectUrl, githubUr
 
       {/* Image with hover overlay */}
       <div className="relative aspect-[4/3] bg-secondary overflow-hidden">
+        {href && <Link to={href} aria-label={`Read the ${title} case study`} className="absolute inset-0 z-[1]" />}
         {image ? (
           <img
             src={image}
@@ -41,11 +46,16 @@ const ProjectCard = ({ title, category, image, description, projectUrl, githubUr
           </div>
         )}
         {/* Slide-up overlay on hover — hidden on touch devices */}
-        <div className="absolute inset-x-0 bottom-0 translate-y-full group-hover:translate-y-0 transition-transform duration-400 bg-gradient-to-t from-background/98 via-background/90 to-transparent p-5 flex-col justify-end gap-2 hidden md:flex">
+        <div className="absolute z-[2] inset-x-0 bottom-0 translate-y-full group-hover:translate-y-0 transition-transform duration-400 bg-gradient-to-t from-background/98 via-background/90 to-transparent p-5 flex-col justify-end gap-2 hidden md:flex">
           {description && (
             <p className="text-sm text-muted-foreground line-clamp-3">{description}</p>
           )}
           <div className="flex gap-2 pt-1">
+            {href && (
+              <Button asChild size="sm" variant="secondary" className="flex-1 text-xs">
+                <Link to={href}>Case study</Link>
+              </Button>
+            )}
             {projectUrl && (
               <Button asChild size="sm" className="flex-1 bg-primary hover:bg-primary/90 text-xs">
                 <a href={projectUrl} target="_blank" rel="noopener noreferrer">
@@ -65,18 +75,23 @@ const ProjectCard = ({ title, category, image, description, projectUrl, githubUr
           </div>
         </div>
 
-        {/* Category badge */}
-        <div className="absolute top-3 left-3">
+        {/* Category and status badges */}
+        <div className="absolute z-[2] top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
           <span className="inline-block px-2.5 py-1 text-xs font-semibold bg-background/80 backdrop-blur-sm text-primary rounded-full border border-primary/30 group-hover:border-primary/60 group-hover:shadow-glow transition-all duration-300">
             {category}
           </span>
+          {status && (
+            <span className={`inline-block px-2.5 py-1 text-xs font-semibold rounded-full border backdrop-blur-sm ${projectStatus(status).className}`}>
+              {projectStatus(status).label}
+            </span>
+          )}
         </div>
       </div>
 
       {/* Card Body */}
       <div className="p-4 sm:p-5 space-y-3">
         <h3 className="font-heading font-semibold text-base text-foreground leading-tight group-hover:text-primary transition-colors duration-300">
-          {title}
+          {href ? <Link to={href} className="hover:underline underline-offset-4">{title}</Link> : title}
         </h3>
 
         {/* Description — visible on mobile only */}
@@ -100,8 +115,13 @@ const ProjectCard = ({ title, category, image, description, projectUrl, githubUr
         )}
 
         {/* Action buttons — always visible on mobile */}
-        {(projectUrl || githubUrl) && (
+        {(href || projectUrl || githubUrl) && (
           <div className="flex gap-2 pt-1 md:hidden">
+            {href && (
+              <Button asChild size="sm" variant="secondary" className="flex-1 text-xs h-10">
+                <Link to={href}>Case study</Link>
+              </Button>
+            )}
             {projectUrl && (
               <Button asChild size="sm" className="flex-1 bg-primary hover:bg-primary/90 text-xs h-10">
                 <a href={projectUrl} target="_blank" rel="noopener noreferrer">
