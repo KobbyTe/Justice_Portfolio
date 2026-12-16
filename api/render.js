@@ -93,6 +93,21 @@ async function q(path) {
   }
 }
 
+const PROJECT_FIELDS = "id,title,description,category,technologies,project_url,github_url,image_url,is_featured,created_at";
+// Case-study details live in a JSON file in storage, keyed by project id
+// (written by the admin dashboard; see src/lib/projectStore.ts).
+const CASE_STUDIES_URL = `${SUPABASE_URL}/storage/v1/object/public/portfolio-assets/projects/case-studies.json`;
+// Keep in step with src/data/projects.ts
+const PROJECT_STATUS = {
+  completed: "Completed",
+  prototype: "Working prototype",
+  in_development: "In development",
+  concept: "Concept / research stage",
+  collaborative: "Collaborative project",
+};
+const SLUG_RE = /^[a-z0-9-]+$/i;
+const projectPath = (p) => `/projects/${p.slug}`;
+
 const POST_FIELDS =
   "title,slug,excerpt,category,tags,published_at,updated_at,featured_image_url,featured_video_url";
 
@@ -101,7 +116,7 @@ async function loadData(needs) {
   const [about, projects, posts, certs, recs, impact, social, skills, gallery] = await Promise.all([
     want.has("about") ? q("about_content?select=description,hero_description,about_description,location&limit=1") : [],
     want.has("projects")
-      ? q("projects?select=title,description,category,technologies,project_url,github_url,created_at&order=created_at.desc")
+      ? loadProjects()
       : [],
     want.has("posts") ? q(`blog_posts?select=${POST_FIELDS}&is_published=eq.true&order=published_at.desc`) : [],
     want.has("certs") ? q("certificates?select=title,issuer,issued_on,description&is_active=eq.true&order=sort_order") : [],
@@ -193,9 +208,8 @@ const projectList = (projects, full = false) =>
         .map((p) => {
           const tech = (p.technologies || []).join(", ");
           const desc = full ? stripHtml(p.description || "") : truncate(p.description || "", 200);
-          const link = isUrl(p.project_url) ? ` <a href="${esc(p.project_url)}">Visit</a>` : "";
-          const code = isUrl(p.github_url) ? ` <a href="${esc(p.github_url)}">Code</a>` : "";
-          return `<li><strong>${esc(p.title)}</strong>${p.category ? ` (${esc(p.category)})` : ""}: ${esc(desc)}${tech ? ` Built with ${esc(tech)}.` : ""}${link}${code}</li>`;
+          const status = PROJECT_STATUS[p.status] || "";
+          return `<li><a href="${projectPath(p)}"><strong>${esc(p.title)}</strong></a>${p.category ? ` (${esc(p.category)}${status ? `, ${esc(status)}` : ""})` : ""}: ${esc(desc)}${tech ? ` Built with ${esc(tech)}.` : ""}</li>`;
         })
         .join("\n")}</ul>`
     : "";
@@ -276,11 +290,11 @@ ${servicesList(true)}
   "/projects": {
     needs: ["projects"],
     build: (d) => ({
-      title: "Projects | Justice Ansah — Robotics, IoT & Web",
+      title: "Portfolio & Case Studies | Justice Ansah",
       description:
-        "Robotics, IoT and web projects by Justice Ansah, including an intelligent solar crop dryer, a STEM exam platform and a digital birth registration system for rural Ghana.",
-      body: `<h1>Projects by ${esc(NAME)}</h1>
-<p class="lead">Robotics, IoT and web projects built to solve real problems in education, agriculture and public services.</p>
+        "Projects and case studies by Justice Ansah: product innovation, electronics and PCB design, robotics, IoT, software, AI, CAD and 3D printing, and STEM education in Ghana.",
+      body: `<h1>Projects and case studies by ${esc(NAME)}</h1>
+<p class="lead">Products, prototypes and solutions across creative design, engineering, software, AI and STEM education. Each project page covers the problem, the process and the results.</p>
 ${projectList(d.projects, true)}`,
     }),
   },
@@ -441,6 +455,120 @@ ${vlog && p.content ? paragraphs(p.content) : ""}
   };
 }
 
+async function loadExtras() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const r = await fetch(`${CASE_STUDIES_URL}?v=${Math.floor(Date.now() / 60000)}`, { signal: ctrl.signal });
+    if (!r.ok) return {};
+    const j = await r.json();
+    return j && typeof j === "object" && !Array.isArray(j) ? j : {};
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Keep in step with src/data/projects.ts (slugify, displayCategory) and src/lib/projectStore.ts (mergeProjects).
+const slugify = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+const displayCategory = (c) =>
+  c === "Web app" || c === "Mobile app" ? "Software Development" : c === "AI" ? "AI Projects" : c || "Projects";
+
+async function loadProjects() {
+  const [rows, extras] = await Promise.all([q(`projects?select=${PROJECT_FIELDS}&order=created_at.desc`), loadExtras()]);
+  const taken = new Set();
+  return rows
+    .map((r) => {
+      const x = extras[r.id] || {};
+      let slug = slugify(x.slug || r.title) || r.id;
+      if (taken.has(slug)) slug = `${slug}-${String(r.id).slice(0, 6)}`;
+      taken.add(slug);
+      return {
+        ...x,
+        ...r,
+        slug,
+        category: x.category || displayCategory(r.category),
+        status: x.status || "completed",
+        sort_order: Number(x.sort_order) || 0,
+        gallery_urls: Array.isArray(x.gallery_urls) ? x.gallery_urls : [],
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(!!b.is_featured) - Number(!!a.is_featured) ||
+        a.sort_order - b.sort_order ||
+        String(b.created_at || "").localeCompare(String(a.created_at || ""))
+    );
+}
+
+async function loadProject(slug) {
+  if (!SLUG_RE.test(slug)) return null;
+  const all = await loadProjects();
+  return all.find((p) => p.slug === slug) || all.find((p) => p.id === slug) || null;
+}
+
+const PROJECT_SECTIONS = [
+  ["problem", "The problem"],
+  ["solution", "The solution"],
+  ["objectives", "Objectives"],
+  ["process", "Design and development process"],
+  ["contribution", "My contribution"],
+  ["results", "Results and achievements"],
+  ["challenges", "Challenges and lessons learned"],
+];
+
+function projectPage(p) {
+  const url = `${SITE}${projectPath(p)}`;
+  const desc = truncate(p.description || p.problem || "", 158) || `${p.title}, a ${p.category} project by ${NAME}.`;
+  const image = absUrl(p.image_url) || (youTubeId(p.video_url) ? `https://img.youtube.com/vi/${youTubeId(p.video_url)}/hqdefault.jpg` : undefined);
+  const status = PROJECT_STATUS[p.status] || PROJECT_STATUS.completed;
+  const tech = (p.technologies || []).filter(Boolean);
+  const gallery = (p.gallery_urls || []).map(absUrl).filter(Boolean);
+  const sections = PROJECT_SECTIONS.filter(([k]) => (p[k] || "").trim())
+    .map(([k, h]) => `<h2>${h}</h2>\n${paragraphs(p[k])}`)
+    .join("\n");
+  return {
+    title: `${p.title} | Justice Ansah`,
+    description: desc,
+    type: "article",
+    image,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "CreativeWork",
+      name: p.title,
+      description: desc,
+      image: [image, ...gallery].filter(Boolean),
+      genre: p.category || undefined,
+      keywords: tech.join(", ") || undefined,
+      creativeWorkStatus: status,
+      dateCreated: p.created_at || undefined,
+      creator: personRef,
+      url,
+      ...(isUrl(p.video_url) ? { video: { "@type": "VideoObject", name: `${p.title} demonstration`, ...(youTubeId(p.video_url) ? { embedUrl: `https://www.youtube.com/embed/${youTubeId(p.video_url)}` } : { contentUrl: p.video_url }), thumbnailUrl: image || DEFAULT_IMAGE, description: desc } } : {}),
+    },
+    body: `<article>
+<p><a href="/projects">Portfolio</a> › ${esc(p.category || "Project")}</p>
+<h1>${esc(p.title)}</h1>
+<p><small>${esc(p.category || "")} · Status: ${esc(status)}${p.collaborators ? ` · ${esc(p.collaborators)}` : ""}</small></p>
+${p.description ? `<p class="lead">${esc(stripHtml(p.description))}</p>` : ""}
+${sections}
+${tech.length ? `<h2>Technologies and tools</h2><ul>${tech.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+${gallery.length ? `<h2>Images</h2>${gallery.map((g, i) => `<img src="${esc(g)}" alt="${esc(p.title)}, image ${i + 1}" loading="lazy" width="320">`).join("")}` : ""}
+${isUrl(p.project_url) ? `<p><a href="${esc(p.project_url)}">View the project</a></p>` : ""}
+${isUrl(p.github_url) ? `<p><a href="${esc(p.github_url)}">Source code</a></p>` : ""}
+</article>
+<p><a href="/projects">All projects</a> · <a href="/booking">Book a consultation</a></p>`,
+  };
+}
+
 // ---------- shell ----------
 let shellCache = null;
 async function getShell(host) {
@@ -501,19 +629,17 @@ async function sitemap() {
     (p) => p.slug && /^[a-z0-9-]+$/i.test(p.slug)
   );
   const gallery = await loadGallery();
+  const projects = await loadProjects();
+  const projectImages = new Map(projects.map((p) => [projectPath(p), [p.image_url, ...(p.gallery_urls || [])].map(absUrl).filter(Boolean)]));
   const today = new Date().toISOString().slice(0, 10);
   const urls = [
     ...Object.keys(STATIC_PAGES).map((r) => [r, today, r === "/" ? "1.0" : "0.8"]),
+    ...projects.map((p) => [projectPath(p), isoDate(p.created_at) || today, "0.7"]),
     ...posts.map((p) => [postPath(p), isoDate(p.updated_at || p.published_at) || today, "0.6"]),
   ]
     .map(([r, d, pri]) => {
-      const imgs =
-        r === "/gallery"
-          ? gallery
-              .slice(0, 1000)
-              .map((g) => `<image:image><image:loc>${esc(g.src)}</image:loc></image:image>`)
-              .join("")
-          : "";
+      const list = r === "/gallery" ? gallery.slice(0, 1000).map((g) => g.src) : projectImages.get(r) || [];
+      const imgs = list.map((src) => `<image:image><image:loc>${esc(src)}</image:loc></image:image>`).join("");
       return `  <url><loc>${SITE}${r}</loc><lastmod>${d}</lastmod><priority>${pri}</priority>${imgs}</url>`;
     })
     .join("\n");
@@ -533,7 +659,7 @@ async function llmsTxt() {
     "## Pages",
     ...pages.map(([r, p]) => `- [${p.title}](${SITE}${r}): ${p.description}`),
   ];
-  if (d.projects.length) lines.push("", "## Projects", ...d.projects.map((p) => `- ${p.title}: ${truncate(p.description || "", 200)}`));
+  if (d.projects.length) lines.push("", "## Projects", ...d.projects.map((p) => `- [${p.title}](${SITE}${projectPath(p)}): ${truncate(p.description || "", 200)}`));
   const articles = d.posts.filter((p) => !isVlog(p));
   const videos = d.posts.filter(isVlog);
   if (articles.length) lines.push("", "## Articles", ...articles.map((p) => `- [${p.title}](${SITE}${postPath(p)})`));
@@ -573,7 +699,22 @@ export default async function handler(req, res) {
     let status = 200;
 
     const m = path.match(/^\/(blog|watch)\/([^/]+)$/);
-    if (m) {
+    const pm = path.match(/^\/projects\/([^/]+)$/);
+    if (pm) {
+      const project = await loadProject(pm[1]);
+      data = await loadData([]);
+      if (project) {
+        page = projectPage(project);
+      } else {
+        status = 404;
+        page = {
+          title: "Not found | Justice Ansah",
+          description: DEFAULT_DESC,
+          noindex: true,
+          body: `<h1>Project not found</h1><p><a href="/projects">See all projects</a></p>`,
+        };
+      }
+    } else if (m) {
       const post = await loadPost(m[2]);
       if (post) {
         const canonical = postPath(post);
