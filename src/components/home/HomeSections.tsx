@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { loadProjects } from '@/lib/projectStore';
 import { supabase } from '@/integrations/supabase/client';
 import { ArrowRight, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { BRAND, SERVICE_DIVISIONS } from '@/data/services';
@@ -68,6 +69,7 @@ export const ServiceDivisionsGrid = () => (
 
 interface ProjectRow {
   id: string;
+  slug: string | null;
   title: string;
   category: string | null;
   description: string | null;
@@ -78,13 +80,9 @@ interface ProjectRow {
 export const FeaturedProjects = () => {
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   useEffect(() => {
-    supabase
-      .from('projects')
-      .select('id, title, category, description, image_url, is_featured, created_at')
-      .order('is_featured', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(3)
-      .then(({ data }) => setProjects((data as ProjectRow[]) || []));
+    loadProjects()
+      .then((all) => setProjects(all.slice(0, 3)))
+      .catch(() => setProjects([]));
   }, []);
 
   if (!projects.length) return null;
@@ -94,7 +92,7 @@ export const FeaturedProjects = () => {
         <SectionHead eyebrow="Portfolio" title="Featured projects" />
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {projects.map((p) => (
-            <Link key={p.id} to="/projects" className="group glass-card glow-border-hover overflow-hidden flex flex-col">
+            <Link key={p.id} to={`/projects/${p.slug || p.id}`} className="group glass-card glow-border-hover overflow-hidden flex flex-col">
               <div className="aspect-[4/3] bg-secondary overflow-hidden">
                 {p.image_url ? (
                   <img
