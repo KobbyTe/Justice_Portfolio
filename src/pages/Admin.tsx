@@ -14,6 +14,7 @@ import { isHEIFFile, convertHEIFToPNG, convertToWebP, ConvertedImages } from '@/
 import OptimizedImage from '@/components/OptimizedImage';
 import BlogManagement from '@/components/admin/BlogManagement';
 import ProjectManagement from '@/components/admin/ProjectManagement';
+import { refreshOpenSlots } from '@/lib/slotStore';
 import VlogManagement from '@/components/admin/VlogManagement';
 import ImpactMetricsEditor from '@/components/admin/ImpactMetricsEditor';
 import AnalyticsDashboard from '@/components/admin/AnalyticsDashboard';
@@ -81,6 +82,8 @@ const Admin = () => {
       setIsAdmin(true);
       setAuthChecked(true);
       loadAllData();
+      // Refresh the open times the public booking page reads (see src/lib/slotStore.ts).
+      refreshOpenSlots().catch((e) => console.error('Could not publish open booking slots:', e));
     };
 
     // IMPORTANT: this callback must stay synchronous. Awaiting Supabase calls inside
