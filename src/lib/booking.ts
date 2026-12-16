@@ -10,15 +10,6 @@ export const OWNER_TZ_LABEL = 'GMT (Accra, Ghana)';
 /** Visitors can't book a slot that starts sooner than this. */
 export const MIN_NOTICE_HOURS = 3;
 
-export const BOOKING_SERVICES = [
-  'AI Individual Tuition',
-  'AI Business Consultation',
-  'Technology Project Consultation',
-  'Creative Product Consultation',
-  'STEM Training Consultation',
-  'General Consultation',
-] as const;
-
 export type SlotTimes = { slot_date: string; start_time: string; end_time: string };
 
 const hm = (t: string) => t.slice(0, 5);
@@ -106,8 +97,13 @@ export function makeBookingRef() {
 
 // The bookings table has no service or reference columns, so both travel at
 // the top of the message and the admin dashboard reads them back out.
-export function packMessage(service: string, ref: string, details: string) {
-  return [`Service: ${service}`, `Ref: ${ref}`, '', details.trim()].join('\n').trim();
+export function packMessage(service: string, ref: string, answers: [string, string][], limit = 2000) {
+  const head = [`Service: ${service}`, `Ref: ${ref}`, ''];
+  const body = answers.filter(([, v]) => v.trim()).map(([k, v]) => `${k}: ${v.trim()}`);
+  let text = [...head, ...body].join('\n').trim();
+  // The database accepts at most 2000 characters; trim the longest answers if needed.
+  if (text.length > limit) text = text.slice(0, limit - 1) + '…';
+  return text;
 }
 
 export function unpackMessage(message: string | null | undefined) {
