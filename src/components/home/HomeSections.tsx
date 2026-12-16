@@ -146,7 +146,7 @@ export const AiPromo = () => {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 mt-8">
               <Button asChild>
-                <Link to="/booking">
+                <Link to="/booking?service=AI%20Individual%20Tuition">
                   <Sparkles className="w-4 h-4 mr-2" aria-hidden="true" />
                   Book an AI session
                 </Link>
