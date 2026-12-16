@@ -4,7 +4,7 @@
 // "portfolio-assets" bucket, so no database change is needed.
 
 import { supabase } from '@/integrations/supabase/client';
-import { slotInstants, slotMinutes, type SlotTimes } from '@/lib/booking';
+import type { DayHours } from '@/lib/scheduling';
 
 export type PathwayId = 'creative' | 'technology' | 'ai' | 'stem';
 export type Currency = 'GHS' | 'USD';
@@ -20,11 +20,17 @@ export type Field = {
   max?: number;
 };
 
+/** A bookable service inside a pathway, with its own appointment duration. */
+export type Variant = { id: string; label: string; defaultDuration: number };
+
 export type PathwayDef = {
   id: PathwayId;
   name: string;
   short: string;
   icon: 'creative' | 'tech' | 'ai' | 'stem';
+  /** The form field whose answer picks the variant (its options are the variant labels). */
+  variantField?: string;
+  variants: Variant[];
   fields: Field[];
 };
 
@@ -35,7 +41,19 @@ export const PATHWAYS: PathwayDef[] = [
     name: 'Creative Innovation & Product Development',
     short: 'Product ideas, design, 3D modelling and printing, personalised products.',
     icon: 'creative',
+    variantField: 'consultation',
+    variants: [
+      { id: 'creative-consultation', label: 'Creative consultation', defaultDuration: 30 },
+      { id: 'product-development', label: 'Product development consultation', defaultDuration: 45 },
+    ],
     fields: [
+      {
+        key: 'consultation',
+        label: 'Consultation type',
+        type: 'radio',
+        required: true,
+        options: ['Creative consultation', 'Product development consultation'],
+      },
       {
         key: 'service_type',
         label: 'Type of creative or product service',
@@ -84,6 +102,7 @@ export const PATHWAYS: PathwayDef[] = [
     name: 'Technology & Engineering',
     short: 'PCB design, IoT, robotics, embedded systems, CAD and software.',
     icon: 'tech',
+    variants: [{ id: 'technology-consultation', label: 'Technology & Engineering consultation', defaultDuration: 45 }],
     fields: [
       {
         key: 'project_type',
@@ -123,13 +142,19 @@ export const PATHWAYS: PathwayDef[] = [
     name: 'AI Training & Consulting',
     short: 'Private AI tuition, team training and AI workflow consulting.',
     icon: 'ai',
+    variantField: 'type',
+    variants: [
+      { id: 'ai-individual', label: 'Individual tuition', defaultDuration: 60 },
+      { id: 'ai-business', label: 'Business consultation', defaultDuration: 45 },
+      { id: 'ai-workflow', label: 'Workflow assessment', defaultDuration: 60 },
+    ],
     fields: [
       {
         key: 'type',
         label: 'What do you need?',
         type: 'radio',
         required: true,
-        options: ['Individual tuition', 'Business training', 'Business consulting'],
+        options: ['Individual tuition', 'Business consultation', 'Workflow assessment'],
       },
       {
         key: 'topics',
@@ -158,7 +183,7 @@ export const PATHWAYS: PathwayDef[] = [
       },
       {
         key: 'duration',
-        label: 'Training duration',
+        label: 'Training plan',
         type: 'select',
         required: true,
         options: ['Single session', '2–3 sessions', 'Weekly programme', 'Half-day workshop', 'Full-day workshop', 'Not sure yet'],
@@ -177,6 +202,11 @@ export const PATHWAYS: PathwayDef[] = [
     name: 'STEM & Technology Education',
     short: 'Robotics, coding, electronics and AI lessons and workshops.',
     icon: 'stem',
+    variantField: 'format',
+    variants: [
+      { id: 'stem-individual', label: 'Individual tuition', defaultDuration: 60 },
+      { id: 'stem-group', label: 'Group workshop', defaultDuration: 120 },
+    ],
     fields: [
       {
         key: 'subjects',
@@ -185,7 +215,7 @@ export const PATHWAYS: PathwayDef[] = [
         required: true,
         options: ['Robotics', 'Coding', 'Electronics', 'AI'],
       },
-      { key: 'format', label: 'Individual or group', type: 'radio', required: true, options: ['Individual', 'Group'] },
+      { key: 'format', label: 'Individual or group', type: 'radio', required: true, options: ['Individual tuition', 'Group workshop'] },
       {
         key: 'learner_level',
         label: 'Student age or learner level',
@@ -215,15 +245,24 @@ export const PATHWAYS: PathwayDef[] = [
 
 export const pathwayById = (id: string | null | undefined) => PATHWAYS.find((p) => p.id === id) || null;
 
+export const ALL_VARIANTS = PATHWAYS.flatMap((p) => p.variants.map((v) => ({ ...v, pathway: p })));
+
+/** The service variant the client's answers select (the only one, for single-variant pathways). */
+export function variantFor(p: PathwayDef, answers: Record<string, string | string[]>): Variant | null {
+  if (!p.variantField) return p.variants[0];
+  const v = answers[p.variantField];
+  return p.variants.find((x) => x.label === v) || null;
+}
+
 // ---------- settings (edited by the admin) ----------
 export type PriceMode = 'quote' | 'fixed' | 'from' | 'free';
 
 export type PathwaySettings = {
   enabled: boolean;
-  /** Length of the appointment in minutes. Only open times at least this long are offered. */
+  /** Legacy single duration (before per-service durations). Not used for scheduling. */
   duration: number;
   price: { mode: PriceMode; GHS: string; USD: string; unit: string; note: string };
-  /** Days visitors may book this pathway on (0 = Monday … 6 = Sunday). */
+  /** Optional extra limit: days this pathway can be booked (0 = Monday … 6 = Sunday). */
   days: number[];
   /** Earliest start and latest end, "HH:MM", in Accra time. */
   from: string;
@@ -235,9 +274,25 @@ export type PathwaySettings = {
   confirmationNote: string;
 };
 
+export type Availability = {
+  /** Working hours, Monday (0) to Sunday (6), in Accra time. */
+  weekly: DayHours[];
+  /** Minutes kept free between appointments. */
+  buffer: number;
+  /** Visitors can't book anything starting sooner than this. */
+  minNoticeHours: number;
+  /** How far ahead the dashboard keeps working-hours windows created. */
+  horizonDays: number;
+  /** Create windows from the weekly hours automatically when the dashboard opens. */
+  autoCreate: boolean;
+};
+
 export type BookingConfig = {
   updated_at?: string;
   pathways: Record<PathwayId, PathwaySettings>;
+  /** Appointment duration in minutes, per service variant id. */
+  durations: Record<string, number>;
+  availability: Availability;
   budgets: Record<Currency, string[]>;
 };
 
@@ -253,7 +308,25 @@ const base = (duration: number): PathwaySettings => ({
   confirmationNote: '',
 });
 
+const openDay = (from: string, to: string): DayHours => ({ open: true, from, to });
+
 export const DEFAULT_CONFIG: BookingConfig = {
+  durations: Object.fromEntries(PATHWAYS.flatMap((p) => p.variants.map((v) => [v.id, v.defaultDuration]))),
+  availability: {
+    weekly: [
+      openDay('09:00', '17:00'),
+      openDay('09:00', '17:00'),
+      openDay('09:00', '17:00'),
+      openDay('09:00', '17:00'),
+      openDay('09:00', '17:00'),
+      openDay('10:00', '14:00'),
+      { open: false, from: '09:00', to: '17:00' },
+    ],
+    buffer: 15,
+    minNoticeHours: 12,
+    horizonDays: 28,
+    autoCreate: true,
+  },
   pathways: {
     creative: base(45),
     technology: base(60),
@@ -284,6 +357,27 @@ function normalise(raw: any): BookingConfig {
       price: { ...d.price, ...(r.price || {}) },
       days: Array.isArray(r.days) ? r.days.filter((n: any) => Number.isInteger(n) && n >= 0 && n <= 6) : d.days,
       duration: Math.min(480, Math.max(15, Number(r.duration) || d.duration)),
+    };
+  }
+  for (const v of ALL_VARIANTS) {
+    const n = Number(raw.durations?.[v.id]);
+    if (Number.isFinite(n) && n >= 5 && n <= 600) out.durations[v.id] = Math.round(n);
+  }
+  const a = raw.availability;
+  if (a && typeof a === 'object') {
+    const num = (x: any, lo: number, hi: number, d: number) => (Number.isFinite(Number(x)) ? Math.min(hi, Math.max(lo, Number(x))) : d);
+    out.availability = {
+      weekly: Array.isArray(a.weekly) && a.weekly.length === 7
+        ? a.weekly.map((d: any, i: number) => ({
+            open: !!d?.open,
+            from: typeof d?.from === 'string' ? d.from.slice(0, 5) : out.availability.weekly[i].from,
+            to: typeof d?.to === 'string' ? d.to.slice(0, 5) : out.availability.weekly[i].to,
+          }))
+        : out.availability.weekly,
+      buffer: num(a.buffer, 0, 240, out.availability.buffer),
+      minNoticeHours: num(a.minNoticeHours, 0, 24 * 30, out.availability.minNoticeHours),
+      horizonDays: num(a.horizonDays, 1, 120, out.availability.horizonDays),
+      autoCreate: a.autoCreate === undefined ? true : !!a.autoCreate,
     };
   }
   for (const c of ['GHS', 'USD'] as Currency[]) {
@@ -333,32 +427,6 @@ export function priceLabel(s: PathwaySettings, c: Currency) {
   const amount = money(c, p[c]);
   if (!amount) return 'Contact for a quote';
   return `${p.mode === 'from' ? 'From ' : ''}${amount}${p.unit ? ` ${p.unit}` : ''}`;
-}
-
-// ---------- availability ----------
-const toMin = (t: string) => {
-  const [h, m] = t.slice(0, 5).split(':').map(Number);
-  return h * 60 + (m || 0);
-};
-
-/** Monday = 0 … Sunday = 6, for a slot's date in Accra time. */
-const weekday = (date: string) => (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
-
-/** Whether an open time can be used for this pathway. */
-export function slotFitsPathway(slot: SlotTimes, s: PathwaySettings) {
-  if (!s.days.includes(weekday(slot.slot_date))) return false;
-  if (slotMinutes(slot) < s.duration) return false;
-  const start = toMin(slot.start_time);
-  const latestEnd = !s.to || s.to === '23:59' ? 24 * 60 : toMin(s.to);
-  return start >= toMin(s.from || '00:00') && start + s.duration <= latestEnd;
-}
-
-/** The appointment itself: from the slot's start for the pathway's duration. */
-export function appointmentFor(slot: SlotTimes, s: PathwaySettings): SlotTimes {
-  const { start } = slotInstants(slot);
-  const end = new Date(start.getTime() + s.duration * 60000);
-  const hhmm = (d: Date) => d.toISOString().slice(11, 16) + ':00';
-  return { slot_date: slot.slot_date, start_time: hhmm(start), end_time: hhmm(end) };
 }
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
