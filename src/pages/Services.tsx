@@ -7,12 +7,12 @@ import { Check, Calendar, ArrowRight } from 'lucide-react';
 import { BRAND, SERVICE_DIVISIONS } from '@/data/services';
 import { divisionIcon } from '@/lib/divisionIcon';
 
-// Which booking service each division's "Book a consultation" button preselects.
+// Which booking pathway each division's "Book a consultation" button opens.
 const BOOKING_SERVICE_FOR: Record<string, string> = {
-  'creative-innovation': 'Creative Product Consultation',
-  'technology-engineering': 'Technology Project Consultation',
-  'ai-training-consulting': 'AI Business Consultation',
-  'stem-education': 'STEM Training Consultation',
+  'creative-innovation': 'creative',
+  'technology-engineering': 'technology',
+  'ai-training-consulting': 'ai',
+  'stem-education': 'stem',
 };
 
 const Services = () => {
@@ -105,7 +105,7 @@ const Services = () => {
 
               <div className="mt-8 flex flex-col sm:flex-row gap-3">
                 <Button asChild>
-                  <Link to={`/booking?service=${encodeURIComponent(BOOKING_SERVICE_FOR[d.id] || 'General Consultation')}`}>
+                  <Link to={`/booking?service=${BOOKING_SERVICE_FOR[d.id] || ''}`}>
                     <Calendar className="w-4 h-4 mr-2" aria-hidden="true" />
                     Book a consultation
                   </Link>
