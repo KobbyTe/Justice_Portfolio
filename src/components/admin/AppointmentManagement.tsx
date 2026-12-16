@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { publishOpenSlots } from '@/lib/slotStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,6 +39,12 @@ const AppointmentManagement = () => {
     ]);
     setSlots(slotsRes.data || []);
     setBookings(bookingsRes.data || []);
+    // Keep the public booking page's list of open times in step with these changes.
+    if (slotsRes.data) {
+      publishOpenSlots(slotsRes.data, bookingsRes.data || []).catch((e) =>
+        toast.error(`Could not update the booking page's open times: ${e.message}`)
+      );
+    }
   };
 
   const toggleDay = (dayIndex: number) => {
