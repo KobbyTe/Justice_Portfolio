@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useRateLimit } from '@/hooks/useRateLimit';
 import { supabase } from '@/integrations/supabase/client';
+import { loadOpenSlots } from '@/lib/slotStore';
 import SEO from '@/components/SEO';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
@@ -27,15 +28,7 @@ const Booking = () => {
   }, []);
 
   const loadSlots = async () => {
-    const today = new Date().toISOString().split('T')[0];
-    const { data } = await supabase
-      .from('appointment_slots')
-      .select('*')
-      .eq('is_available', true)
-      .gte('slot_date', today)
-      .order('slot_date')
-      .order('start_time');
-    setSlots(data || []);
+    setSlots(await loadOpenSlots());
   };
 
   // Get unique dates
