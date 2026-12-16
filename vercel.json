@@ -31,6 +31,10 @@
       "destination": "/api/render?path=/:section/:slug"
     },
     {
+      "source": "/projects/:slug",
+      "destination": "/api/render?path=/projects/:slug"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/render?path=/sitemap.xml"
     },
