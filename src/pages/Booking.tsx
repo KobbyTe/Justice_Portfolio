@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useRateLimit } from '@/hooks/useRateLimit';
 import { supabase } from '@/integrations/supabase/client';
-import { loadOpenSlots, type PublicSlot } from '@/lib/slotStore';
+import { loadAvailability, type Availability } from '@/lib/slotStore';
+import { generateAppointments, instant, stillAvailable, timeLine, toMin, type Appointment } from '@/lib/scheduling';
 import {
-  MIN_NOTICE_HOURS,
   OWNER_TZ,
   OWNER_TZ_LABEL,
   downloadIcs,
@@ -12,13 +12,12 @@ import {
   formatTime,
   googleCalendarUrl,
   icsFile,
-  isBookable,
   makeBookingRef,
   packMessage,
-  rememberTaken,
+  rememberBooked,
+  bookedInThisBrowser,
   shortZoneName,
   slotInstants,
-  takenInThisBrowser,
   visitorDiffersFromOwner,
   visitorTimeZone,
   type SlotTimes,
@@ -26,11 +25,10 @@ import {
 import {
   DEFAULT_CONFIG,
   PATHWAYS,
-  appointmentFor,
   loadBookingConfig,
   pathwayById,
   priceLabel,
-  slotFitsPathway,
+  variantFor,
   type BookingConfig,
   type Currency,
   type Field,
@@ -68,7 +66,7 @@ const answerText = (v: string | string[] | undefined) => (Array.isArray(v) ? v.j
 const Booking = () => {
   const [params] = useSearchParams();
   const [cfg, setCfg] = useState<BookingConfig>(DEFAULT_CONFIG);
-  const [slots, setSlots] = useState<PublicSlot[]>([]);
+  const [avail, setAvail] = useState<Availability>({ windows: [], busy: [] });
   const [loading, setLoading] = useState(true);
   const [currency, setCurrency] = useState<Currency>(() => (visitorTimeZone() === OWNER_TZ ? 'GHS' : 'USD'));
   const [pathway, setPathway] = useState<PathwayDef | null>(() => pathwayById(params.get('service')));
@@ -76,9 +74,17 @@ const Booking = () => {
   const [answers, setAnswers] = useState<Answers>(() => (params.get('type') ? { type: params.get('type')! } : {}));
   const [contact, setContact] = useState<Contact>({ name: '', email: '', phone: '', website: '' });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<PublicSlot | null>(null);
+  const [chosen, setChosen] = useState<Appointment | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [booked, setBooked] = useState<{ ref: string; appt: SlotTimes; pathway: PathwayDef; summary: string; name: string } | null>(null);
+  const [booked, setBooked] = useState<{
+    ref: string;
+    appt: SlotTimes;
+    pathway: PathwayDef;
+    summary: string;
+    name: string;
+    service: string;
+    duration: number;
+  } | null>(null);
   const { checkRateLimit } = useRateLimit(10000, 3, 300000);
   const topRef = useRef<HTMLDivElement>(null);
   const visitorTz = visitorTimeZone();
@@ -86,14 +92,10 @@ const Booking = () => {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [config, all] = await Promise.all([loadBookingConfig(), loadOpenSlots()]);
-      const taken = takenInThisBrowser();
+      const [config, a] = await Promise.all([loadBookingConfig(), loadAvailability()]);
       setCfg(config);
-      setSlots(
-        all
-          .filter((s) => isBookable(s) && !taken.has(s.id))
-          .sort((a, b) => slotInstants(a).start.getTime() - slotInstants(b).start.getTime())
-      );
+      setAvail({ ...a, busy: [...a.busy, ...bookedInThisBrowser()] });
+      return { config, a: { ...a, busy: [...a.busy, ...bookedInThisBrowser()] } };
     } finally {
       setLoading(false);
     }
@@ -110,16 +112,33 @@ const Booking = () => {
   const settings = pathway ? cfg.pathways[pathway.id] : null;
   const enabledPathways = PATHWAYS.filter((p) => cfg.pathways[p.id].enabled);
 
-  // Open times this pathway can use: right days and hours, and long enough.
-  const pathwaySlots = useMemo(
-    () => (settings ? slots.filter((s) => slotFitsPathway(s, settings)) : []),
-    [slots, settings]
+  // The specific service chosen in the form decides the appointment length.
+  const variant = pathway ? variantFor(pathway, answers) : null;
+  const duration = variant ? cfg.durations[variant.id] ?? variant.defaultDuration : null;
+  const durationRange = (p: PathwayDef) => {
+    const ds = [...new Set(p.variants.map((v) => cfg.durations[v.id] ?? v.defaultDuration))].sort((a, b) => a - b);
+    return ds.length > 1 ? `${ds[0]}–${ds[ds.length - 1]} min` : `${ds[0]} min`;
+  };
+
+  const genOptions = (c: BookingConfig, d: number) => ({
+    duration: d,
+    buffer: c.availability.buffer,
+    notBefore: Date.now() + c.availability.minNoticeHours * 3600_000,
+    days: settings?.days,
+    from: settings?.from,
+    to: settings?.to,
+  });
+
+  // Individual appointments of exactly `duration` minutes inside the open windows.
+  const appointments = useMemo(
+    () => (settings && duration ? generateAppointments(avail.windows, avail.busy, genOptions(cfg, duration)) : []),
+    [avail, settings, duration, cfg]
   );
   const days = useMemo(() => {
-    const map = new Map<string, PublicSlot[]>();
-    for (const s of pathwaySlots) map.set(s.slot_date, [...(map.get(s.slot_date) || []), s]);
+    const map = new Map<string, Appointment[]>();
+    for (const a of appointments) map.set(a.slot_date, [...(map.get(a.slot_date) || []), a]);
     return [...map.entries()];
-  }, [pathwaySlots]);
+  }, [appointments]);
 
   useEffect(() => {
     if (!days.length) setSelectedDate(null);
@@ -127,7 +146,7 @@ const Booking = () => {
   }, [days]);
 
   const slotsForDate = days.find(([d]) => d === selectedDate)?.[1] || [];
-  const showLocal = pathwaySlots.length > 0 && visitorDiffersFromOwner(slotInstants(pathwaySlots[0]).start);
+  const showLocal = appointments.length > 0 && visitorDiffersFromOwner(slotInstants(appointments[0]).start);
 
   const timeLabel = (s: SlotTimes, tz: string) => {
     const { start, end } = slotInstants(s);
@@ -164,51 +183,62 @@ const Booking = () => {
     return true;
   };
 
-  const answerLines = (): [string, string][] => {
+  const answerLines = (chosen?: Appointment): [string, string][] => {
     if (!pathway || !settings) return [];
     const lines: [string, string][] = pathway.fields.map((f) => [
       f.label,
       f.type === 'budget' && answerText(answers[f.key]) ? `${answerText(answers[f.key])}` : answerText(answers[f.key]),
     ]);
-    lines.push(['Appointment length', `${settings.duration} min`]);
+    if (chosen) {
+      lines.unshift(['Time', timeLine(chosen)]);
+      lines.unshift(['Date', chosen.slot_date]);
+    }
+    lines.push(['Duration', `${duration} min`]);
     lines.push(['Price shown', priceLabel(settings, currency)]);
     return lines;
   };
 
   // ---------- submit ----------
-  const submit = async (slot: PublicSlot) => {
-    if (isSubmitting || !pathway || !settings) return;
+  const submit = async (appt: Appointment) => {
+    if (isSubmitting || !pathway || !settings || !variant || !duration) return;
     if (contact.website) {
       setStep('success');
-      return;
-    }
-    if (!isBookable(slot)) {
-      toast.error(`That time is now less than ${MIN_NOTICE_HOURS} hours away. Please choose another.`);
-      loadAll();
       return;
     }
     const { allowed, message } = checkRateLimit();
     if (!allowed) return toast.error(message);
 
     setIsSubmitting(true);
+    // Re-check against the latest availability right before saving.
+    const fresh = await loadAll();
+    const notBefore = Date.now() + fresh.config.availability.minNoticeHours * 3600_000;
+    if (
+      toMin(appt.end_time) - toMin(appt.start_time) !== duration ||
+      !stillAvailable(appt, fresh.a.windows, fresh.a.busy, fresh.config.availability.buffer, notBefore)
+    ) {
+      setIsSubmitting(false);
+      setChosen(null);
+      toast.error('Sorry, that time is no longer available. Please choose another.');
+      return;
+    }
+
     const ref = makeBookingRef();
     const name = contact.name.trim();
     const email = contact.email.trim().toLowerCase();
     const phone = cleanPhone(contact.phone).trim();
-    const service = pathway.id === 'ai' && answerText(answers.type) ? `${pathway.name} (${answerText(answers.type)})` : pathway.name;
-    const packed = packMessage(service, ref, answerLines());
-    const appt = appointmentFor(slot, settings);
+    const service = pathway.variants.length > 1 ? `${pathway.name}: ${variant.label}` : pathway.name;
+    const packed = packMessage(service, ref, answerLines(appt));
 
     try {
-      const { error } = await supabase.from('bookings').insert([{ slot_id: slot.id, name, email, phone, message: packed }]);
+      const { error } = await supabase.from('bookings').insert([{ slot_id: appt.slot_id, name, email, phone, message: packed }]);
       if (error) throw error;
-      rememberTaken(slot.id);
+      rememberBooked(appt);
 
       const start = slotInstants(appt).start;
       const when = `${formatDay(start, OWNER_TZ, true)}, ${timeLabel(appt, OWNER_TZ)} GMT`;
 
       import('@/utils/notifications')
-        .then(({ sendNotification }) => sendNotification(`New booking: ${pathway.name}`, `${name}, ${when} (${ref})`, '/kyema'))
+        .then(({ sendNotification }) => sendNotification(`New booking: ${service}`, `${name}, ${when}, ${duration} min (${ref})`, '/kyema'))
         .catch(() => {});
 
       supabase.functions
@@ -217,6 +247,9 @@ const Booking = () => {
         })
         .then(({ error: calErr }) => calErr && console.error('Calendar sync failed:', calErr));
 
+      // The client's own description of the work, for the notification.
+      const textField = pathway.fields.find((f) => f.type === 'textarea');
+      const projectText = textField ? answerText(answers[textField.key]).slice(0, 500) : '';
       // The notification text from the spec, so the client can send it on in one tap.
       const summary = [
         'NEW WEBSITE BOOKING',
@@ -225,12 +258,15 @@ const Booking = () => {
         `Client: ${name}`,
         `Service: ${service}`,
         `Date: ${formatDay(start, OWNER_TZ, true)}`,
-        `Time: ${timeLabel(appt, OWNER_TZ)} GMT (Accra time)`,
+        `Time: ${timeLabel(appt, OWNER_TZ)}`,
+        `Duration: ${duration} minutes`,
+        `Time zone: ${OWNER_TZ_LABEL}`,
         `Email: ${email}`,
-        `Phone: ${phone}`,
+        `WhatsApp: ${phone}`,
+        ...(projectText ? ['', `Message: ${projectText}`] : []),
       ].join('\n');
 
-      setBooked({ ref, appt, pathway, summary, name });
+      setBooked({ ref, appt, pathway, summary, name, service, duration });
       setStep('success');
     } catch (e: any) {
       toast.error(`Sorry, the booking didn't go through: ${e?.message || 'please try again'}`);
@@ -429,7 +465,7 @@ const Booking = () => {
                           <span className="text-xs text-muted-foreground">{p.short}</span>
                           <span className="text-xs mt-auto pt-2 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3" /> {s.duration} min
+                              <Clock className="w-3 h-3" /> {durationRange(p)}
                             </span>
                             <span className="inline-flex items-center gap-1 text-foreground">
                               <Tag className="w-3 h-3" /> {priceLabel(s, currency)}
@@ -456,7 +492,7 @@ const Booking = () => {
                   <CardContent className="py-4 text-sm space-y-1">
                     <p className="font-semibold">{pathway.name}</p>
                     <p className="text-muted-foreground flex flex-wrap gap-x-4">
-                      <span>{settings.duration}-minute consultation</span>
+                      <span>{duration ? `${duration}-minute appointment` : `${durationRange(pathway)} appointments`}</span>
                       <span>{priceLabel(settings, currency)}</span>
                     </p>
                     {settings.price.note && <p className="text-xs text-muted-foreground">{settings.price.note}</p>}
@@ -518,7 +554,8 @@ const Booking = () => {
                 <p className="flex items-start gap-2 text-xs text-muted-foreground mb-4">
                   <Globe className="w-4 h-4 shrink-0" />
                   <span>
-                    {settings.duration}-minute appointment. Times are in {OWNER_TZ_LABEL}.
+                    {variant && pathway.variants.length > 1 ? `${variant.label}: ` : ''}
+                    {duration}-minute appointment. Times are in {OWNER_TZ_LABEL}.
                     {showLocal && ` Your local time (${shortZoneName(visitorTz, new Date())}) is shown underneath.`}
                   </span>
                 </p>
@@ -573,17 +610,18 @@ const Booking = () => {
                       <>
                         <h2 className="text-base font-semibold mt-4 mb-3">{formatDay(slotInstants(slotsForDate[0]).start, OWNER_TZ, true)}</h2>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                          {slotsForDate.map((slot) => {
-                            const appt = appointmentFor(slot, settings);
+                          {slotsForDate.map((appt) => {
+                            const key = `${appt.slot_date} ${appt.start_time}`;
+                            const isChosen = !!chosen && chosen.slot_date === appt.slot_date && chosen.start_time === appt.start_time;
                             return (
                               <button
-                                key={slot.id}
+                                key={key}
                                 type="button"
                                 disabled={isSubmitting}
-                                aria-pressed={chosen?.id === slot.id}
-                                onClick={() => setChosen(slot)}
+                                aria-pressed={isChosen}
+                                onClick={() => setChosen(appt)}
                                 className={`p-3 rounded-xl border transition-all text-center disabled:opacity-50 ${
-                                  chosen?.id === slot.id ? 'bg-primary text-primary-foreground border-primary shadow-md' : 'bg-card hover:border-primary hover:shadow-md'
+                                  isChosen ? 'bg-primary text-primary-foreground border-primary shadow-md' : 'bg-card hover:border-primary hover:shadow-md'
                                 }`}
                               >
                                 <p className="font-medium text-sm">{timeLabel(appt, OWNER_TZ)}</p>
@@ -594,13 +632,14 @@ const Booking = () => {
                         </div>
                       </>
                     )}
-                    {chosen && pathwaySlots.some((s) => s.id === chosen.id) && (
+                    {chosen && appointments.some((a) => a.slot_date === chosen.slot_date && a.start_time === chosen.start_time) && (
                       <Card className="mt-5">
                         <CardContent className="py-4 space-y-3">
                           <div className="text-sm space-y-0.5">
-                            <p className="font-semibold">{pathway.name}</p>
+                            <p className="font-semibold">{variant && pathway.variants.length > 1 ? `${pathway.name}: ${variant.label}` : pathway.name}</p>
+                            <p>{formatDay(slotInstants(chosen).start, OWNER_TZ, true)}</p>
                             <p>
-                              {formatDay(slotInstants(chosen).start, OWNER_TZ, true)}, {timeLabel(appointmentFor(chosen, settings), OWNER_TZ)} GMT
+                              {timeLabel(chosen, OWNER_TZ)} GMT · {duration} min
                             </p>
                             <p className="text-muted-foreground">
                               {contact.name.trim()} · {contact.email.trim()} · {priceLabel(settings, currency)}
@@ -635,9 +674,9 @@ const Booking = () => {
                     <Card className="text-left mb-6">
                       <CardContent className="py-4 space-y-1.5 text-sm">
                         <p><span className="text-muted-foreground">Reference:</span> <span className="font-mono font-semibold">{booked.ref}</span></p>
-                        <p><span className="text-muted-foreground">Service:</span> {booked.pathway.name}</p>
+                        <p><span className="text-muted-foreground">Service:</span> {booked.service}</p>
                         <p>
-                          <span className="text-muted-foreground">When:</span> {formatDay(slotInstants(booked.appt).start, OWNER_TZ, true)}, {timeLabel(booked.appt, OWNER_TZ)} GMT
+                          <span className="text-muted-foreground">When:</span> {formatDay(slotInstants(booked.appt).start, OWNER_TZ, true)}, {timeLabel(booked.appt, OWNER_TZ)} GMT · {booked.duration} min
                         </p>
                         {visitorDiffersFromOwner(slotInstants(booked.appt).start) && (
                           <p className="text-muted-foreground">
@@ -651,13 +690,13 @@ const Booking = () => {
                     </Card>
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-6">
                       <Button asChild>
-                        <a href={googleCalendarUrl(booked.appt, `${booked.pathway.name} with Justice Ansah`, `Booking reference ${booked.ref}`)} target="_blank" rel="noopener noreferrer">
+                        <a href={googleCalendarUrl(booked.appt, `${booked.service} with Justice Ansah`, `Booking reference ${booked.ref}`)} target="_blank" rel="noopener noreferrer">
                           <Calendar className="w-4 h-4 mr-2" /> Add to Google Calendar
                         </a>
                       </Button>
                       <Button
                         variant="secondary"
-                        onClick={() => downloadIcs(`booking-${booked.ref}.ics`, icsFile(booked.appt, booked.ref, `${booked.pathway.name} with Justice Ansah`, `Booking reference ${booked.ref}`))}
+                        onClick={() => downloadIcs(`booking-${booked.ref}.ics`, icsFile(booked.appt, booked.ref, `${booked.service} with Justice Ansah`, `Booking reference ${booked.ref}`))}
                       >
                         <Calendar className="w-4 h-4 mr-2" /> Apple / Outlook (.ics)
                       </Button>
@@ -671,7 +710,7 @@ const Booking = () => {
                           </a>
                         </Button>
                         <Button asChild variant="outline" size="sm">
-                          <a href={`mailto:${cfg.pathways[booked.pathway.id].notifyEmail}?subject=${encodeURIComponent(`Booking ${booked.ref}: ${booked.pathway.name}`)}&body=${encodeURIComponent(booked.summary)}`}>
+                          <a href={`mailto:${cfg.pathways[booked.pathway.id].notifyEmail}?subject=${encodeURIComponent(`Booking ${booked.ref}: ${booked.service}`)}&body=${encodeURIComponent(booked.summary)}`}>
                             <Mail className="w-4 h-4 mr-2" /> Send by email
                           </a>
                         </Button>
