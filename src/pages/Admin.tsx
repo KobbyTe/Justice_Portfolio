@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { isHEIFFile, convertHEIFToPNG, convertToWebP, ConvertedImages } from '@/utils/imageConverter';
 import OptimizedImage from '@/components/OptimizedImage';
 import BlogManagement from '@/components/admin/BlogManagement';
+import ProjectManagement from '@/components/admin/ProjectManagement';
 import VlogManagement from '@/components/admin/VlogManagement';
 import ImpactMetricsEditor from '@/components/admin/ImpactMetricsEditor';
 import AnalyticsDashboard from '@/components/admin/AnalyticsDashboard';
@@ -325,95 +326,6 @@ const Admin = () => {
       reloadTechStack();
     } catch (error) {
       toast.error('Failed to delete tech stack item');
-    }
-  };
-
-  // Projects Management
-  const handleAddProject = async (e) => {
-    e.preventDefault();
-
-    if (isUploading) return;
-
-    const formData = new FormData(e.target);
-    const title = (formData.get('title') as string)?.trim();
-    const description = (formData.get('description') as string)?.trim() || null;
-    const category = projectCategory as 'Robotics' | 'Web app' | 'Mobile app' | 'AI';
-
-    if (!title) {
-      toast.error('Please enter a project title');
-      return;
-    }
-    if (!category) {
-      toast.error('Please select a project category');
-      return;
-    }
-
-    const project_url = (formData.get('project_url') as string)?.trim() || null;
-    const github_url = (formData.get('github_url') as string)?.trim() || null;
-    const techRaw = (formData.get('technologies') as string)?.trim();
-    const technologies = techRaw ? techRaw.split(',').map(t => t.trim()).filter(Boolean) : [];
-    const image = formData.get('image') as File;
-
-    setIsUploading(true);
-    toast.info(image && image.size > 0 ? 'Uploading image and saving project...' : 'Saving project...');
-
-    try {
-      let image_url = null;
-      if (image && image.size > 0) {
-        image_url = await handleFileUpload(image);
-      }
-
-      const projectData = {
-        title,
-        description,
-        category,
-        project_url,
-        github_url,
-        technologies,
-        image_url,
-      };
-
-      const { error } = isEditing
-        ? await supabase.from('projects').update(projectData).eq('id', editingId)
-        : await supabase.from('projects').insert([projectData]);
-
-      if (error) throw error;
-
-      toast.success(`Project ${isEditing ? 'updated' : 'added'} successfully!`);
-      reloadProjects();
-      e.target.reset();
-      setIsEditing(false);
-      setEditingId(null);
-      setProjectCategory('');
-    } catch (error) {
-      const msg = (error as Error).message || 'Unknown error';
-      toast.error(`Failed to ${isEditing ? 'update' : 'add'} project: ${msg}`);
-      console.error('Project upload error:', error);
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleEditProject = (project) => {
-    setFormData(project);
-    setIsEditing(true);
-    setEditingId(project.id);
-    setProjectCategory(project.category);
-  };
-
-  const handleDeleteProject = async (id) => {
-    try {
-      const { error } = await supabase
-        .from('projects')
-        .delete()
-        .eq('id', id);
-
-      if (error) throw error;
-      
-      toast.success('Project deleted successfully');
-      reloadProjects();
-    } catch (error) {
-      toast.error('Failed to delete project');
     }
   };
 
@@ -1048,110 +960,8 @@ const Admin = () => {
           </TabsContent>
 
           {/* Projects Tab */}
-          <TabsContent value="projects" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>{isEditing ? 'Edit Project' : 'Add Project'}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleAddProject} className="space-y-4">
-                  <Input 
-                    name="title" 
-                    placeholder="Project title" 
-                    defaultValue={isEditing ? formData.title : ''}
-                    required 
-                  />
-                  <Textarea 
-                    name="description" 
-                    placeholder="Project description" 
-                    defaultValue={isEditing ? formData.description : ''}
-                    rows={3}
-                  />
-                  <Select value={projectCategory} onValueChange={setProjectCategory}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Robotics">Robotics</SelectItem>
-                      <SelectItem value="Web app">Web app</SelectItem>
-                      <SelectItem value="Mobile app">Mobile app</SelectItem>
-                      <SelectItem value="AI">AI</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Input 
-                    name="project_url" 
-                    placeholder="Project URL" 
-                    defaultValue={isEditing ? formData.project_url : ''}
-                  />
-                  <Input 
-                    name="github_url" 
-                    placeholder="GitHub URL" 
-                    defaultValue={isEditing ? formData.github_url : ''}
-                  />
-                  <Input 
-                    name="technologies" 
-                    placeholder="Technologies (comma separated)" 
-                    defaultValue={isEditing ? formData.technologies?.join(', ') : ''}
-                  />
-                  <Input type="file" name="image" accept="image/*" />
-                  <div className="flex space-x-2">
-                    <Button type="submit" disabled={isUploading}>
-                      {isUploading ? 'Uploading...' : (isEditing ? 'Update Project' : 'Add Project')}
-                    </Button>
-                    {isEditing && (
-                      <Button type="button" variant="outline" onClick={() => {
-                        setIsEditing(false);
-                        setEditingId(null);
-                        setFormData({});
-                        setProjectCategory('');
-                      }}>
-                        Cancel
-                      </Button>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Current Projects</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {projects.map((project) => (
-                    <div key={project.id} className="flex items-center justify-between p-4 border rounded">
-                      <div className="flex items-center space-x-4">
-                        {project.image_url && (
-                          <img src={project.image_url} alt={project.title} className="w-16 h-16 object-cover rounded" />
-                        )}
-                        <div>
-                          <h3 className="font-medium">{project.title}</h3>
-                          <Badge variant="secondary">{project.category}</Badge>
-                          <p className="text-sm text-muted-foreground mt-1">{project.description}</p>
-                        </div>
-                      </div>
-                      <div className="flex space-x-2">
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          onClick={() => handleEditProject(project)}
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
-                        <Button 
-                          variant="destructive" 
-                          size="sm" 
-                          onClick={() => handleDeleteProject(project.id)}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+          <TabsContent value="projects">
+            <ProjectManagement onFileUpload={handleFileUpload} />
           </TabsContent>
 
           {/* Blog Tab */}
