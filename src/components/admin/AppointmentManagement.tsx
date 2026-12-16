@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { publishOpenSlots } from '@/lib/slotStore';
-import { slotInstants, unpackMessage } from '@/lib/booking';
+import { slotInstants, slotMinutes, unpackMessage } from '@/lib/booking';
+import BookingSettings from '@/components/admin/BookingSettings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -454,6 +455,8 @@ const AppointmentManagement = () => {
         </Card>
       </Collapsible>
 
+      <BookingSettings slotLengths={slots.filter((s) => s.is_available && !isPast(s)).map(slotMinutes)} />
+
       {/* Bulk scheduling */}
       <Card>
         <CardHeader>
@@ -461,7 +464,7 @@ const AppointmentManagement = () => {
             <CalendarPlus className="w-5 h-5" />
             Add available times
           </CardTitle>
-          <p className="text-sm text-muted-foreground">Times are in GMT (Accra). Visitors abroad see them converted to their own time.</p>
+          <p className="text-sm text-muted-foreground">Times are in GMT (Accra). Visitors abroad see them converted to their own time. Make each time at least as long as the longest service you want offered in it.</p>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="space-y-2">
