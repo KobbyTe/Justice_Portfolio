@@ -13,6 +13,7 @@ import OfflineFallback from "./components/OfflineFallback";
 import IdleMount from "./components/IdleMount";
 
 // Defer non-critical floating widgets so they don't block first paint.
+import Navigation from "./components/Navigation";
 const AIChatbot = lazy(() => import("./components/AIChatbot"));
 
 // Eagerly load the home page for fastest initial render
@@ -55,11 +56,46 @@ const PageTracker = () => {
   return null;
 };
 
+// Shown only while a page's code is still downloading: a slim brand-coloured
+// bar along the top, with the page area kept in place (no blank flash, no spinner).
 const PageLoader = () => (
-  <div className="min-h-[60vh] flex items-center justify-center">
-    <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin opacity-70" />
+  <div className="min-h-screen" aria-busy="true" aria-label="Loading page">
+    <Navigation />
+    <div className="page-progress" role="progressbar" aria-label="Loading" />
   </div>
 );
+
+// Download the other pages quietly once the current one is idle, so moving
+// between pages is instant. Skipped on data-saver or very slow connections.
+const PAGE_CHUNKS = [
+  () => import("./pages/About"),
+  () => import("./pages/Services"),
+  () => import("./pages/Projects"),
+  () => import("./pages/Booking"),
+  () => import("./pages/Blog"),
+  () => import("./pages/Gallery"),
+  () => import("./pages/Certificates"),
+  () => import("./pages/Resume"),
+  () => import("./pages/ProjectDetail"),
+  () => import("./pages/BlogPost"),
+  () => import("./pages/Wall"),
+];
+function preloadPages() {
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType || "")) return;
+  const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+  const idle = (cb: () => void) => (w.requestIdleCallback ? w.requestIdleCallback(cb, { timeout: 4000 }) : window.setTimeout(cb, 2500));
+  let i = 0;
+  const next = () => {
+    if (i >= PAGE_CHUNKS.length) return;
+    PAGE_CHUNKS[i++]().catch(() => {}).finally(() => idle(next));
+  };
+  window.setTimeout(() => idle(next), 2500);
+}
+if (typeof window !== "undefined") {
+  if (document.readyState === "complete") preloadPages();
+  else window.addEventListener("load", preloadPages, { once: true });
+}
 
 const AnimatedRoutes = () => {
   const location = useLocation();
