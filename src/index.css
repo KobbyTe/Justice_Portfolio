@@ -276,3 +276,33 @@ All colors MUST be HSL.
   .admin-workspace [role="tabpanel"] .p-6 { padding: 1rem; }
   .admin-workspace [role="tabpanel"] form > button[type="submit"] { width: 100%; }
 }
+/* Page-change progress bar (shown while a page's code downloads). */
+.page-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  overflow: hidden;
+  background: hsl(var(--primary) / 0.12);
+  opacity: 0;
+  animation: page-progress-in 0.2s ease 0.12s forwards;
+}
+.page-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, hsl(var(--primary) / 0.6), hsl(var(--primary)), #8fd3ff);
+  box-shadow: 0 0 10px hsl(var(--primary) / 0.7);
+  animation: page-progress-slide 1.1s ease-in-out infinite;
+}
+@keyframes page-progress-in {
+  to { opacity: 1; }
+}
+@keyframes page-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(240%); }
+}
