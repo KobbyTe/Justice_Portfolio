@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
+import { hideSplash } from '@/lib/splash';
 import { youTubeThumbnail } from '@/lib/videoUrl';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -26,6 +27,10 @@ const Watch = () => {
   const navigate = useNavigate();
   const [posts, setPosts] = useState<VlogPost[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    hideSplash();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
