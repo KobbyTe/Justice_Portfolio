@@ -1,13 +1,21 @@
 {
   "name": "Justice Ansah",
   "short_name": "J. Ansah",
-  "description": "Portfolio of Justice Ansah - Robotics Engineer and STEM Educator",
+  "description": "Justice Ansah \u2014 Creative Technologist & Innovation Specialist: creative product design, technology and engineering, AI training and consulting, and STEM education.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f1419",
-  "theme_color": "#0A3CC8",
+  "background_color": "#0b0e13",
+  "theme_color": "#0087e0",
   "icons": [
-    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }
