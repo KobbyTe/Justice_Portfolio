@@ -20,8 +20,8 @@ const SUPABASE_KEY =
 const NAME = "Justice Ansah";
 const TAGLINE = "Ghanaian multidisciplinary creative technologist and innovation specialist";
 const DEFAULT_DESC =
-  "Justice Ansah is a Ghanaian multidisciplinary creative technologist and innovation specialist: product design and 3D printing, robotics, IoT and software, AI training and consulting, and STEM education.";
-const DEFAULT_IMAGE = `${SITE}/og-image.png`;
+  "Justice Ansah is a Ghanaian creative technologist and innovation specialist helping individuals, businesses and institutions turn ideas into practical solutions: creative product design, technology and engineering, AI training and consulting, and STEM education.";
+const DEFAULT_IMAGE = `${SITE}/og-cover.jpg`;
 
 // ---------- helpers ----------
 const esc = (s = "") =>
@@ -183,7 +183,7 @@ const shellBody = (inner, data) => {
 <main>
 ${inner}
 </main>
-<footer><p>${esc(NAME)} — ${esc(TAGLINE)}, based in Accra, Ghana. Contact: <a href="mailto:justiceansah@gmail.com">justiceansah@gmail.com</a></p>${links}</footer>
+<footer><p>${esc(NAME)} — ${esc(TAGLINE)}, based in Accra, Ghana. Contact: <a href="mailto:kwabsstudios@gmail.com">kwabsstudios@gmail.com</a> · WhatsApp <a href="https://wa.me/233599984880">+233 59 998 4880</a> · <a href="/booking">Book a consultation</a></p>${links}</footer>
 </div>`;
 };
 
@@ -266,7 +266,7 @@ ${d.recs.length ? `<h2>What people say</h2><ul>${d.recs.map((r) => `<li>${esc(r.
     build: (d) => ({
       title: "About Justice Ansah | Creative Technologist & Innovation Specialist",
       description:
-        "About Justice Ansah: Ghanaian creative technologist and innovation specialist, robotics and IoT engineer, AI trainer, and STEM instructor at InovTech STEM Center.",
+        "About Justice Ansah, a Ghanaian creative technologist and innovation specialist: AI trainer and consultant, robotics and IoT engineer, and STEM instructor at InovTech STEM Center in Accra.",
       jsonLd: { "@context": "https://schema.org", "@type": "ProfilePage", mainEntity: personRef, url: `${SITE}/about` },
       body: `<h1>About ${esc(NAME)}</h1>
 ${intro(d)}
@@ -303,18 +303,18 @@ ${projectList(d.projects, true)}`,
     build: (d) => ({
       title: "Blog & Vlogs | Justice Ansah",
       description:
-        "Articles and vlogs by Justice Ansah on robotics, STEM education, coding for kids, IoT and technology in Ghana.",
+        "Articles and vlogs by Justice Ansah on creative technology, innovation, AI, robotics, IoT and STEM education in Ghana.",
       body: `<h1>Blog &amp; vlogs by ${esc(NAME)}</h1>
-<p class="lead">Writing and videos on robotics, STEM education and technology in Ghana.</p>
+<p class="lead">Writing and videos on creative technology, innovation, AI, robotics and STEM education in Ghana.</p>
 ${postList(d.posts)}`,
     }),
   },
   "/resume": {
     needs: ["skills"],
     build: (d) => ({
-      title: "Resume | Justice Ansah — Robotics Engineer & STEM Educator",
+      title: "Resume | Justice Ansah — Creative Technologist & Innovation Specialist",
       description:
-        "Resume of Justice Ansah: STEM instructor and junior robotics engineer at InovTech STEM Center, Technovation mentor, and former intern at Academic City University.",
+        "Resume of Justice Ansah, creative technologist and innovation specialist: STEM instructor and junior robotics engineer at InovTech STEM Center, Technovation mentor, and former intern at Academic City University.",
       body: `<h1>Resume — ${esc(NAME)}</h1>
 ${intro(d)}
 <h2>Experience</h2>
@@ -332,7 +332,7 @@ ${skillList(d.skills)}`,
     needs: ["certs"],
     build: (d) => ({
       title: "Certificates & Awards | Justice Ansah",
-      description: "Certificates, awards and recognitions earned by Justice Ansah in robotics, STEM and innovation.",
+      description: "Certificates, awards and recognitions earned by Justice Ansah in AI, robotics, STEM education and innovation.",
       body: `<h1>Certificates &amp; awards — ${esc(NAME)}</h1>
 ${d.certs.length ? `<ul>${d.certs.map((c) => `<li><strong>${esc(c.title)}</strong>${c.issuer ? ` — ${esc(c.issuer)}` : ""}${c.issued_on ? ` (${isoDate(c.issued_on)})` : ""}${c.description ? `: ${esc(truncate(c.description, 200))}` : ""}</li>`).join("\n")}</ul>` : ""}`,
     }),
@@ -344,8 +344,8 @@ ${d.certs.length ? `<ul>${d.certs.map((c) => `<li><strong>${esc(c.title)}</stron
       const caption = (g) => [g.title, g.description].filter(Boolean).map((t) => stripHtml(t)).join(" — ");
       const cats = [...new Set(items.map((g) => g.category).filter(Boolean))];
       return {
-        title: "Gallery | Justice Ansah — Robotics Workshops & STEM Outreach in Ghana",
-        description: `Photos${items.length ? ` (${items.length})` : ""} of Justice Ansah's robotics workshops, STEM outreach and innovation projects in Ghana.`,
+        title: "Gallery | Justice Ansah — Projects, Workshops & STEM Outreach in Ghana",
+        description: `Photos${items.length ? ` (${items.length})` : ""} of Justice Ansah's projects, workshops, STEM outreach and innovation work in Ghana.`,
         image: items[0]?.src,
         jsonLd: items.length
           ? {
@@ -370,7 +370,7 @@ ${d.certs.length ? `<ul>${d.certs.map((c) => `<li><strong>${esc(c.title)}</stron
         // before the real gallery loads; search engines get the images via
         // structured data and the image sitemap.
         body: `<h1>Gallery — ${esc(NAME)}</h1>
-<p class="lead">Photos from robotics workshops, STEM outreach and innovation projects across Ghana${cats.length ? `, including ${esc(cats.join(", "))}` : ""}.</p>
+<p class="lead">Photos from projects, workshops, STEM outreach and innovation work across Ghana${cats.length ? `, including ${esc(cats.join(", "))}` : ""}.</p>
 ${items.length ? `<ul>${items.map((g) => `<li><a href="${esc(g.src)}">${esc(g.title ? stripHtml(g.title) : "Photo")}</a>${g.category ? ` (${esc(g.category)})` : ""}${g.description ? `: ${esc(truncate(g.description, 200))}` : ""}</li>`).join("\n")}</ul>` : ""}`,
       };
     },
@@ -378,9 +378,9 @@ ${items.length ? `<ul>${items.map((g) => `<li><a href="${esc(g.src)}">${esc(g.ti
   "/booking": {
     needs: [],
     build: () => ({
-      title: "Book a Meeting | Justice Ansah",
-      description: "Book a meeting or consultation with Justice Ansah about robotics, IoT, STEM training or collaboration.",
-      body: `<h1>Book a meeting with ${esc(NAME)}</h1><p class="lead">Schedule a call about robotics projects, STEM training for schools, IoT work or collaboration.</p>`,
+      title: "Book a Service | Justice Ansah",
+      description: "Book a consultation with Justice Ansah: creative product design, technology and engineering, AI training and consulting, or STEM education. Choose a time online.",
+      body: `<h1>Book a service with ${esc(NAME)}</h1><p class="lead">Choose a service, tell me about your project and pick a time: creative product design, technology and engineering, AI training and consulting, or STEM education. Times are shown in Ghana time (GMT).</p>`,
     }),
   },
   "/wall": {
@@ -607,10 +607,13 @@ function renderHtml(shell, path, page, data) {
   html = setTag(html, /<meta property="og:type"[^>]*>/, `<meta property="og:type" content="${page.type || "website"}" />`);
   html = setTag(html, /<meta name="twitter:title"[^>]*>/, `<meta name="twitter:title" content="${esc(page.title)}" />`);
   html = setTag(html, /<meta name="twitter:description"[^>]*>/, `<meta name="twitter:description" content="${esc(page.description)}" />`);
-  if (page.image) {
+  // Pages with their own picture (projects, posts, gallery) swap it in and drop the
+  // default card's size/type/alt; everything else keeps the branded 1200×630 card.
+  if (page.image && page.image !== DEFAULT_IMAGE) {
     html = setTag(html, /<meta property="og:image" [^>]*>/, `<meta property="og:image" content="${esc(page.image)}" />`);
     html = setTag(html, /<meta name="twitter:image"[^>]*>/, `<meta name="twitter:image" content="${esc(page.image)}" />`);
-    html = html.replace(/\s*<meta property="og:image:(width|height|alt)"[^>]*>/g, "");
+    html = html.replace(/\s*<meta property="og:image:(width|height|alt|type|secure_url)"[^>]*>/g, "");
+    html = html.replace(/\s*<meta name="twitter:image:alt"[^>]*>/g, "");
   }
   let extra = STYLE;
   if (page.video) extra += `\n    <meta property="og:video" content="${esc(page.video)}" />\n    <meta property="og:video:type" content="video/mp4" />`;
@@ -654,7 +657,7 @@ async function llmsTxt() {
     "",
     `> ${DEFAULT_DESC}`,
     "",
-    `${NAME} (justiceansah.com) is a ${TAGLINE} based in Accra, Ghana. He works as a STEM instructor and junior robotics engineer at InovTech STEM Center, mentors girls through Technovation, and builds projects in robotics, IoT, AgriTech and web development.`,
+    `${NAME} (justiceansah.com) is a ${TAGLINE} based in Accra, Ghana. He helps individuals, businesses and institutions turn ideas into practical solutions through four services: creative product design and development, technology and engineering (robotics, IoT, electronics and software), AI training and consulting, and STEM education. He is also a STEM instructor and junior robotics engineer at InovTech STEM Center and a Technovation mentor. Clients can book a consultation at ${SITE}/booking.`,
     "",
     "## Pages",
     ...pages.map(([r, p]) => `- [${p.title}](${SITE}${r}): ${p.description}`),
@@ -664,7 +667,7 @@ async function llmsTxt() {
   const videos = d.posts.filter(isVlog);
   if (articles.length) lines.push("", "## Articles", ...articles.map((p) => `- [${p.title}](${SITE}${postPath(p)})`));
   if (videos.length) lines.push("", "## Videos", ...videos.map((p) => `- [${p.title}](${SITE}${postPath(p)})`));
-  lines.push("", "## Contact", "- Email: justiceansah@gmail.com", ...d.social.map((s) => `- ${s.platform}: ${s.url}`));
+  lines.push("", "## Contact", "- Email: kwabsstudios@gmail.com", "- WhatsApp: +233 59 998 4880", `- Book a consultation: ${SITE}/booking`, ...d.social.map((s) => `- ${s.platform.trim()}: ${s.url}`));
   return lines.join("\n") + "\n";
 }
 
