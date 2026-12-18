@@ -139,7 +139,7 @@ const Resume = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <SEO title="Resume" description="Experience, education, and skills of Justice Ansah — Robotics Engineer, STEM Educator, and IoT Developer." url="/resume" />
+      <SEO fullTitle="Resume | Justice Ansah — Creative Technologist & Innovation Specialist" description="Resume of Justice Ansah, creative technologist and innovation specialist: STEM instructor and junior robotics engineer at InovTech STEM Center, Technovation mentor, and former intern at Academic City University." url="/resume" />
       <Navigation />
 
       <section className="py-20 sm:py-28">

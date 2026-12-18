@@ -118,8 +118,8 @@ const About = () => {
   return (
     <div className="min-h-screen bg-background">
       <SEO
-        title="About"
-        description="Learn about Justice Ansah — a Ghanaian autodidact engineer, robotics and IoT developer, and STEM educator bridging technology, agriculture, and sustainable development."
+        fullTitle="About Justice Ansah | Creative Technologist & Innovation Specialist"
+        description="About Justice Ansah, a Ghanaian creative technologist and innovation specialist: AI trainer and consultant, robotics and IoT engineer, and STEM instructor at InovTech STEM Center in Accra."
         url="/about"
         jsonLd={{
           '@context': 'https://schema.org',
@@ -188,8 +188,8 @@ const About = () => {
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                   <MapPin className="w-3 h-3" /> Ghana
                 </span>
-                <a href="mailto:justiceansah@gmail.com" className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors">
-                  <Mail className="w-3 h-3" /> justiceansah@gmail.com
+                <a href="mailto:kwabsstudios@gmail.com" className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-colors">
+                  <Mail className="w-3 h-3" /> kwabsstudios@gmail.com
                 </a>
               </div>
 

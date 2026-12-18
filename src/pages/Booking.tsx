@@ -425,7 +425,7 @@ const Booking = () => {
     <div className="min-h-screen bg-background">
       <SEO
         title="Book a Service"
-        description="Book creative product development, technology and engineering, AI training and consulting, or STEM education with Justice Ansah."
+        description="Book a consultation with Justice Ansah: creative product design, technology and engineering, AI training and consulting, or STEM education. Choose a time online."
         url="/booking"
       />
       <Navigation />

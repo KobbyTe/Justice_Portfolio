@@ -152,7 +152,7 @@ const Blog = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <SEO title={pageTitle} description="Articles and insights by Justice Ansah on robotics, STEM education, IoT, and technology innovation." url="/blog" />
+      <SEO title={pageTitle} description="Articles and vlogs by Justice Ansah on creative technology, innovation, AI, robotics, IoT and STEM education in Ghana." url="/blog" />
       <Navigation />
       
       <section className="py-16 sm:py-20">

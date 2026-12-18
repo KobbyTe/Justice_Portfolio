@@ -197,7 +197,7 @@ const Gallery = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <SEO title="Gallery" description="A visual journal showcasing Justice Ansah's work in robotics, STEM education, and innovation." url="/gallery" />
+      <SEO fullTitle="Gallery | Justice Ansah — Projects, Workshops & STEM Outreach in Ghana" description="Photos of Justice Ansah's projects, workshops, STEM outreach and innovation work in Ghana." url="/gallery" />
       <Navigation />
 
       <main id="main-content" className="container mx-auto px-4 pt-20 sm:pt-24 pb-12">

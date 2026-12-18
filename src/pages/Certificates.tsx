@@ -67,8 +67,8 @@ const Certificates = () => {
   return (
     <div className="min-h-screen bg-background">
       <SEO
-        title="Certificates"
-        description="Certifications and credentials earned by Justice Ansah across robotics, STEM education, and AI."
+        fullTitle="Certificates & Awards | Justice Ansah"
+        description="Certificates, awards and recognitions earned by Justice Ansah in AI, robotics, STEM education and innovation."
         url="/certificates"
       />
       <Navigation />
