@@ -2,8 +2,8 @@ import { Helmet } from 'react-helmet-async';
 
 const SITE_NAME = 'Justice Ansah';
 const DEFAULT_DESCRIPTION =
-  'Justice Ansah is a Ghanaian multidisciplinary creative technologist and innovation specialist: product design and 3D printing, robotics, IoT and software, AI training and consulting, and STEM education.';
-const DEFAULT_IMAGE = '/og-image.png';
+  'Justice Ansah is a Ghanaian creative technologist and innovation specialist helping individuals, businesses and institutions turn ideas into practical solutions: creative product design, technology and engineering, AI training and consulting, and STEM education.';
+const DEFAULT_IMAGE = '/og-cover.jpg';
 const PERSON_ID = 'https://justiceansah.com/#person';
 
 const PRODUCTION_URL =

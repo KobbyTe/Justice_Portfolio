@@ -59,7 +59,7 @@ const Footer = () => {
             </Link>
           </Button>
           <Button asChild size="lg" variant="outline" className="border-primary/40 text-primary hover:bg-primary/10 font-semibold transition-all duration-300">
-            <a href="mailto:kwabenatekyi19@gmail.com">
+            <a href="mailto:kwabsstudios@gmail.com">
               <Mail className="w-4 h-4 mr-2" aria-hidden="true" />
               Email Me
             </a>
@@ -89,7 +89,7 @@ const Footer = () => {
             <div className="flex items-center space-x-1">
               {[
                 ...socials.map((s) => ({ href: s.url, icon: getIcon(s.platform), label: s.platform, tooltip: s.platform })),
-                { href: 'mailto:kwabenatekyi19@gmail.com', icon: Mail, label: 'Email', tooltip: 'Email' },
+                { href: 'mailto:kwabsstudios@gmail.com', icon: Mail, label: 'Email', tooltip: 'Email' },
               ].map(({ href, icon: Icon, label, tooltip }) => (
                 <a
                   key={label}
